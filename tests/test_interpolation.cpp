@@ -17,10 +17,16 @@
 #include "frameinterpolator.h"
 #include "framedecoder.h"
 #include "mediaframe.h"
+#include "mediaprobe.h"
 #include "mediasettings.h"
+#include "processrequest.h"
+#include "processservice.h"
+#include "videoencoder.h"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -164,6 +170,119 @@ frame_files(const QString &v_dir)
 												QStringLiteral("png"));
 }
 
+// 视频端到端用例额外依赖真实超分引擎与动漫视频模型；缺任何一项都 QSKIP，
+// 避免把「引擎未安装」误判成插帧链路失败。
+QString
+video_pipeline_unavailable_reason()
+{
+	const QString interpolation_reason = engine_unavailable_reason();
+	if (!interpolation_reason.isEmpty())
+	{
+		return interpolation_reason;
+	}
+	const QString bin = ExeCommand::discover_bin_directory();
+	const QFileInfo engine(ExeCommand::realesrgan_executable(bin));
+	if (!engine.isFile() || !engine.isExecutable())
+	{
+		return QStringLiteral(
+			"bin/realesrgan 超分引擎不可用，跳过视频端到端用例");
+	}
+	const QString models_dir = ExeCommand::models_directory(bin);
+	for (const QString &suffix :
+		 { QStringLiteral("param"), QStringLiteral("bin") })
+	{
+		const QString model_path
+			= QDir(models_dir)
+				  .filePath(QStringLiteral("realesr-animevideov3-x2.")
+							+ suffix);
+		if (!QFileInfo(model_path).isFile())
+		{
+			return QStringLiteral("缺少超分模型 %1，跳过视频端到端用例")
+				.arg(model_path);
+		}
+	}
+	return QString();
+}
+
+MediaSettings
+video_settings(InterpolationMode v_interpolation)
+{
+	MediaSettings settings;
+	settings.m_kind = MediaKind::VIDEO;
+	settings.m_basic.m_model_type = ModelType::REAL_ESR_ANIMEVIDEOV3;
+	settings.m_basic.m_scale_factor = ScaleFactor::SCALE2X;
+	settings.m_advanced.m_output_format = OutputFormat::ORIGINAL;
+	settings.m_video_encoding = VideoEncoding::H264;
+	settings.m_video_quality = VideoQuality::BALANCED;
+	settings.m_interpolation.m_mode = v_interpolation;
+	return settings;
+}
+
+struct JobOutcome
+{
+	bool m_start_accepted = false;
+	bool m_finished = false;
+	bool m_success = false;
+	bool m_cancelled = false;
+	QString m_message;
+	QString m_output;
+	int m_last_progress = 0;
+};
+
+// 驱动 ProcessService 跑完一次任务（与 test_pipeline.cpp 的 run_job 同思路，
+// 测试里保留最小实现，避免测试之间互相依赖）。
+JobOutcome
+run_job(ProcessService &v_service, const ProcessRequest &v_request,
+		int v_timeout_ms)
+{
+	JobOutcome outcome;
+	const QMetaObject::Connection status_connection
+		= QObject::connect(&v_service, &ProcessService::status_changed,
+						   [&outcome](const ProcessStatus &v_status)
+						   {
+							   outcome.m_last_progress
+								   = v_status.m_progress_percent;
+							   if (!v_status.m_output_path.isEmpty())
+							   {
+								   outcome.m_output = v_status.m_output_path;
+							   }
+						   });
+	const QMetaObject::Connection output_connection = QObject::connect(
+		&v_service, &ProcessService::output_ready,
+		[&outcome](const QString &v_path) { outcome.m_output = v_path; });
+	const QMetaObject::Connection finished_connection
+		= QObject::connect(&v_service, &ProcessService::finished,
+						   [&outcome](bool v_success, const QString &v_message)
+						   {
+							   outcome.m_finished = true;
+							   outcome.m_success = v_success;
+							   outcome.m_message = v_message;
+						   });
+	const QMetaObject::Connection stopped_connection
+		= QObject::connect(&v_service, &ProcessService::stopped,
+						   [&outcome]() { outcome.m_cancelled = true; });
+
+	outcome.m_start_accepted = v_service.start(v_request);
+	QElapsedTimer timer;
+	timer.start();
+	while (!outcome.m_finished && !outcome.m_cancelled
+		   && timer.elapsed() < v_timeout_ms)
+	{
+		QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+		QTest::qSleep(10);
+	}
+
+	QObject::disconnect(status_connection);
+	QObject::disconnect(output_connection);
+	QObject::disconnect(finished_connection);
+	QObject::disconnect(stopped_connection);
+	if (!outcome.m_finished && !outcome.m_cancelled)
+	{
+		v_service.stop();
+	}
+	return outcome;
+}
+
 } // namespace
 
 class InterpolationTest : public QObject
@@ -207,6 +326,9 @@ class InterpolationTest : public QObject
 	real_engine_interpolation_4x();
 	void
 	real_engine_cancel();
+	// ---- 视频管线端到端（超分 + 插帧 + 编码） ----
+	void
+	real_video_end_to_end_2x();
 };
 
 void
@@ -579,6 +701,106 @@ InterpolationTest::real_engine_cancel()
 	QVERIFY(!result.m_ok);
 	QVERIFY2(result.m_error.contains(QStringLiteral("取消")),
 			 qPrintable(result.m_error));
+}
+
+void
+InterpolationTest::real_video_end_to_end_2x()
+{
+	const QString skip_reason = video_pipeline_unavailable_reason();
+	if (!skip_reason.isEmpty())
+	{
+		QSKIP(qPrintable(skip_reason));
+	}
+	if (!VideoEncoder::is_encoder_available(VideoEncoding::H264))
+	{
+		QSKIP("当前 FFmpeg 构建缺少 libx264，跳过视频端到端用例");
+	}
+
+	// 1) 用真实素材解码 12 帧，编码成「无音频」源视频：避免测试音轨把输出
+	//    容器时长拉长，便于用容器时长确认「帧数 / 帧率」自洽（24 帧 @47.952
+	//    fps ≈ 0.5s，与源 12 帧 @23.976fps ≈ 0.5s 一致）。
+	const QString source_frames = path_in_dir(
+		test_work_dir(), QStringLiteral("video-2x-source-frames"));
+	QString decode_error;
+	QVERIFY2(decode_frames(source_frames, 12, &decode_error),
+			 qPrintable(decode_error));
+	const QString source_video
+		= path_in_dir(test_work_dir(), QStringLiteral("video-2x-source.mp4"));
+	(void)QFile::remove(source_video);
+	{
+		VideoEncoder encoder;
+		VideoEncoder::Options encode_options;
+		encode_options.m_encoding = VideoEncoding::H264;
+		encode_options.m_crf = 20;
+		encode_options.m_preset = QStringLiteral("veryfast");
+		encode_options.m_frame_rate_num = 1199;
+		encode_options.m_frame_rate_den = 50;
+		const VideoEncoder::Result encode_result = encoder.encode_png_sequence(
+			source_frames, source_video, encode_options);
+		QVERIFY2(encode_result.m_ok,
+				 qPrintable(encode_result.m_error.m_message));
+	}
+	const MediaProbeResult source_probe = MediaProbe::probe(source_video);
+	QVERIFY2(source_probe.m_ok, qPrintable(source_probe.m_error.m_message));
+	QVERIFY(source_probe.m_info.m_has_video);
+	QVERIFY(!source_probe.m_info.m_has_audio);
+	QCOMPARE(source_probe.m_info.m_video.m_width, 640);
+	QCOMPARE(source_probe.m_info.m_video.m_height, 480);
+	QCOMPARE(source_probe.m_info.m_video.m_frame_count,
+			 static_cast<qint64>(12));
+
+	// 2) 走完整视频管线：拆帧 → 超分 ×2 → 插帧 ×2 → 编码
+	const QString out_dir
+		= path_in_dir(test_work_dir(), QStringLiteral("video-2x-out"));
+	const QString temp_root
+		= path_in_dir(test_work_dir(), QStringLiteral("video-2x-temp"));
+	reset_dir(out_dir);
+	reset_dir(temp_root);
+
+	ProcessRequest request;
+	request.m_kind = MediaKind::VIDEO;
+	request.m_mode = ProcessMode::SINGLE_FILE;
+	request.m_input_path = source_video;
+	request.m_output_path = out_dir;
+	request.m_settings = video_settings(InterpolationMode::X2);
+	request.m_temp_directory = temp_root;
+
+	ProcessService service;
+	const JobOutcome outcome = run_job(service, request, 300000);
+	QVERIFY2(outcome.m_finished, "视频任务超时未结束");
+	QVERIFY2(outcome.m_success, qPrintable(outcome.m_message));
+	QCOMPARE(outcome.m_last_progress, 100);
+	QVERIFY(!outcome.m_output.isEmpty());
+	QVERIFY(QFileInfo::exists(outcome.m_output));
+	QVERIFY(QFileInfo(outcome.m_output).size() > 0);
+
+	// 3) 输出语义：
+	//    - 超分 ×2 → 1280x960
+	//    - 插帧 ×2 → 24 帧（12 ×2）
+	//    - 输出帧率 = 源帧率 ×2（1199/50 ×2 约分为 1199/25 ≈ 47.952）
+	//    - 容器时长不变（≈0.5s），证明帧率与帧数同时翻倍
+	const MediaProbeResult result_probe = MediaProbe::probe(outcome.m_output);
+	QVERIFY2(result_probe.m_ok, qPrintable(result_probe.m_error.m_message));
+	QVERIFY(result_probe.m_info.m_has_video);
+	QVERIFY(!result_probe.m_info.m_has_audio);
+	QCOMPARE(result_probe.m_info.m_video.m_width, 1280);
+	QCOMPARE(result_probe.m_info.m_video.m_height, 960);
+	QCOMPARE(result_probe.m_info.m_video.m_frame_count,
+			 static_cast<qint64>(24));
+	QVERIFY2(qAbs(result_probe.m_info.m_video.m_frame_rate - 47.952) < 0.1,
+			 qPrintable(QStringLiteral("输出帧率异常：%1")
+							.arg(result_probe.m_info.m_video.m_frame_rate)));
+	// 有理数帧率已约分（1199/25），未约分时会写成 2398/50
+	QCOMPARE(result_probe.m_info.m_video.m_frame_rate_num, 1199);
+	QCOMPARE(result_probe.m_info.m_video.m_frame_rate_den, 25);
+	QVERIFY2(qAbs(result_probe.m_info.m_duration_seconds - 0.5) < 0.1,
+			 qPrintable(QStringLiteral("输出时长异常：%1s")
+							.arg(result_probe.m_info.m_duration_seconds)));
+
+	// 4) 临时目录不泄漏：视频管线的 QTemporaryDir 应在任务结束后删除。
+	const QStringList leftovers = QDir(temp_root).entryList(
+		QStringList{ QStringLiteral("resr_video_*") }, QDir::Dirs);
+	QCOMPARE(leftovers.size(), 0);
 }
 
 QTEST_GUILESS_MAIN(InterpolationTest)
