@@ -326,6 +326,10 @@ class InterpolationTest : public QObject
 	real_engine_interpolation_4x();
 	void
 	real_engine_cancel();
+	void
+	real_engine_pause_resume();
+	void
+	real_engine_bad_model_retries();
 	// ---- 视频管线端到端（超分 + 插帧 + 编码） ----
 	void
 	real_video_end_to_end_2x();
@@ -696,11 +700,119 @@ InterpolationTest::real_engine_cancel()
 	options.m_multiplier = 2;
 	options.m_expected_frames = 60;
 
+	QElapsedTimer elapsed;
+	elapsed.start();
 	const FrameInterpolator::Result result
 		= interpolator.run(interpolation_executable(), options);
 	QVERIFY(!result.m_ok);
 	QVERIFY2(result.m_error.contains(QStringLiteral("取消")),
 			 qPrintable(result.m_error));
+	// 取消应在轮询周期内停掉子进程，而不是等引擎把 60 帧全部跑完；
+	// 同时产物不完整（未重命名为 frame*.png，任命名不代表成功）。
+	QVERIFY2(
+		elapsed.elapsed() < 10000,
+		qPrintable(
+			QStringLiteral("取消后引擎停止过慢：%1ms").arg(elapsed.elapsed())));
+	QVERIFY(result.m_frames_written < 60);
+	// 返回后输出目录不再增长：确认引擎进程已真正结束（不是后台继续写）。
+	const int png_count
+		= QDir(output_dir)
+			  .entryList(QStringList{ QStringLiteral("*.png") }, QDir::Files)
+			  .size();
+	QTest::qWait(500);
+	QCOMPARE(QDir(output_dir)
+				 .entryList(QStringList{ QStringLiteral("*.png") }, QDir::Files)
+				 .size(),
+			 png_count);
+}
+
+void
+InterpolationTest::real_engine_pause_resume()
+{
+	const QString skip_reason = engine_unavailable_reason();
+	if (!skip_reason.isEmpty())
+	{
+		QSKIP(qPrintable(skip_reason));
+	}
+#ifdef Q_OS_WIN
+	// ExeRunner 的进程树挂起仅在 Windows 实现；其它平台 pause() 是 no-op。
+	const QString frames_dir
+		= path_in_dir(test_work_dir(), QStringLiteral("real-pause-frames"));
+	const QString output_dir
+		= path_in_dir(test_work_dir(), QStringLiteral("real-pause-output"));
+	QString decode_error;
+	QVERIFY2(decode_frames(frames_dir, 12, &decode_error),
+			 qPrintable(decode_error));
+
+	// 前 2 秒持续请求暂停：引擎启动 / 推理进程树被挂起，恢复后应正常完成。
+	QElapsedTimer elapsed;
+	elapsed.start();
+	FrameInterpolator interpolator;
+	interpolator.set_pause_checker([&elapsed]()
+								   { return elapsed.elapsed() < 2000; });
+
+	FrameInterpolator::Options options;
+	options.m_input_dir = frames_dir;
+	options.m_output_dir = output_dir;
+	options.m_model_dir = interpolation_model_dir();
+	options.m_thread_count = safe_default_thread_count();
+	options.m_multiplier = 2;
+	options.m_expected_frames = 24;
+
+	const FrameInterpolator::Result result
+		= interpolator.run(interpolation_executable(), options);
+	QVERIFY2(result.m_ok, qPrintable(result.m_error));
+	QCOMPARE(result.m_frames_written, 24);
+	QCOMPARE(frame_files(output_dir).size(), 24);
+	// 无暂停时 12→24 帧约 1.5s；暂停 2 秒后总耗时应明显超过 2.5s，
+	// 以此确认 resume 后没有丢帧 / 提前退出。
+	QVERIFY2(elapsed.elapsed() >= 2500,
+			 qPrintable(QStringLiteral("暂停未生效或恢复异常：%1ms")
+							.arg(elapsed.elapsed())));
+#else
+	QSKIP("ExeRunner 的进程挂起仅在 Windows 实现，跳过暂停用例");
+#endif
+}
+
+void
+InterpolationTest::real_engine_bad_model_retries()
+{
+	const QString skip_reason = engine_unavailable_reason();
+	if (!skip_reason.isEmpty())
+	{
+		QSKIP(qPrintable(skip_reason));
+	}
+
+	const QString frames_dir
+		= path_in_dir(test_work_dir(), QStringLiteral("real-badmodel-frames"));
+	const QString output_dir
+		= path_in_dir(test_work_dir(), QStringLiteral("real-badmodel-output"));
+	QString decode_error;
+	QVERIFY2(decode_frames(frames_dir, 2, &decode_error),
+			 qPrintable(decode_error));
+
+	// 空模型目录：引擎无法加载模型，快速失败（退出码非 0 / 失败标记）：
+	// 执行器应清理半成品后用安全参数重试一次，最终返回带「重试」的可读错误。
+	const QString bad_model_dir
+		= path_in_dir(test_work_dir(), QStringLiteral("real-badmodel-model"));
+	reset_dir(bad_model_dir);
+
+	FrameInterpolator interpolator;
+	FrameInterpolator::Options options;
+	options.m_input_dir = frames_dir;
+	options.m_output_dir = output_dir;
+	options.m_model_dir = bad_model_dir;
+	options.m_thread_count = safe_default_thread_count();
+	options.m_multiplier = 2;
+	options.m_expected_frames = 4;
+
+	const FrameInterpolator::Result result
+		= interpolator.run(interpolation_executable(), options);
+	QVERIFY(!result.m_ok);
+	QVERIFY2(result.m_error.contains(QStringLiteral("重试")),
+			 qPrintable(result.m_error));
+	// 失败后不得把半成品命名为 frame*.png（避免调用方误把坏帧送进编码）。
+	QVERIFY(frame_files(output_dir).isEmpty());
 }
 
 void
