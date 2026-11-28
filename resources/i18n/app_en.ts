@@ -495,6 +495,52 @@ Exiting will stop it and clean up temporary files. Exit anyway?</translation>
     </message>
 </context>
 <context>
+    <name>EngineCatalog</name>
+    <message>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="63"/>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="118"/>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="155"/>
+        <source>引擎目录未找到</source>
+        <translation>Engine directory not found</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="71"/>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="165"/>
+        <source>引擎未安装：找不到 %1</source>
+        <translation>Engine not installed: %1 not found</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="75"/>
+        <source>模型目录缺失：%1</source>
+        <translation>Model directory missing: %1</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="82"/>
+        <source>模型权重文件缺失：%1</source>
+        <translation>Model weight file missing: %1</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="124"/>
+        <source>RIFE 插帧引擎未安装：找不到 %1</source>
+        <translation>RIFE interpolation engine not installed: %1 not found</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="132"/>
+        <source>RIFE 模型目录缺失：%1</source>
+        <translation>RIFE model directory missing: %1</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="139"/>
+        <source>RIFE 模型权重文件缺失：%1</source>
+        <translation>RIFE model weight file missing: %1</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="178"/>
+        <source>引擎未关联任何模型：%1</source>
+        <translation>Engine has no associated models: %1</translation>
+    </message>
+</context>
+<context>
     <name>ExeCommand</name>
     <message>
         <location filename="../../src/infrastructure/execommand.cpp" line="748"/>
@@ -1560,97 +1606,97 @@ Preview not supported</translation>
         <translation>Anime image</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="58"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="66"/>
         <source>2倍</source>
         <translation>2×</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="60"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="68"/>
         <source>3倍</source>
         <translation>3×</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="62"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="64"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="70"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="72"/>
         <source>4倍</source>
         <translation>4×</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="73"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="77"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="81"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="85"/>
         <source>单文件处理</source>
         <translation>Single file</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="75"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="83"/>
         <source>批量处理</source>
         <translation>Batch processing</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="103"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="111"/>
         <source>快速</source>
         <translation>Fast</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="105"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="109"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="113"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="117"/>
         <source>均衡</source>
         <translation>Balanced</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="107"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="115"/>
         <source>质量</source>
         <translation>Quality</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="118"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="126"/>
         <source>原格式</source>
         <translation>Original</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="147"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="155"/>
         <source>自动</source>
         <translation>Auto</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="414"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="424"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="422"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="432"/>
         <source>Real-ESRGAN</source>
         <translation>Real-ESRGAN</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="416"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="424"/>
         <source>Real-CUGAN</source>
         <translation>Real-CUGAN</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="418"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="426"/>
         <source>waifu2x</source>
         <translation>waifu2x</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="420"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="428"/>
         <source>RealSR</source>
         <translation>RealSR</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="422"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="430"/>
         <source>RIFE 插帧</source>
         <translation>RIFE interpolation</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="522"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="528"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="530"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="536"/>
         <source>关闭</source>
         <translation>Off</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="524"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="532"/>
         <source>帧率 ×2</source>
         <translation>Frame rate ×2</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="526"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="534"/>
         <source>帧率 ×4</source>
         <translation>Frame rate ×4</translation>
     </message>

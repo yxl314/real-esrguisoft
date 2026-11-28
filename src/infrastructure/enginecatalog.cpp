@@ -43,12 +43,6 @@ model_directory_exists(const QString &v_bin_dir, ModelType v_model)
 	return QFileInfo(ExeCommand::models_directory(v_bin_dir, v_model)).isDir();
 }
 
-QString
-translate(const char *v_text)
-{
-	return QCoreApplication::translate("EngineCatalog", v_text);
-}
-
 } // namespace
 
 namespace EngineCatalog
@@ -66,7 +60,7 @@ model_unavailable_reason(const QString &v_bin_dir, ModelType v_model,
 {
 	if (v_bin_dir.isEmpty())
 	{
-		return translate("引擎目录未找到");
+		return QCoreApplication::translate("EngineCatalog", "引擎目录未找到");
 	}
 
 	const ModelDescriptor &descriptor = model_descriptor(v_model);
@@ -74,18 +68,18 @@ model_unavailable_reason(const QString &v_bin_dir, ModelType v_model,
 		= ExeCommand::engine_info(v_bin_dir, descriptor.m_engine);
 	if (!info.m_installed)
 	{
-		return translate("引擎未安装：找不到 %1").arg(info.m_executable);
+		return QCoreApplication::translate("EngineCatalog", "引擎未安装：找不到 %1").arg(info.m_executable);
 	}
 	if (!model_directory_exists(v_bin_dir, v_model))
 	{
-		return translate("模型目录缺失：%1")
+		return QCoreApplication::translate("EngineCatalog", "模型目录缺失：%1")
 			.arg(ExeCommand::models_directory(v_bin_dir, v_model));
 	}
 	const QString missing
 		= first_missing_weight(model_weight_paths(v_bin_dir, v_model, v_scale));
 	if (!missing.isEmpty())
 	{
-		return translate("模型权重文件缺失：%1").arg(missing);
+		return QCoreApplication::translate("EngineCatalog", "模型权重文件缺失：%1").arg(missing);
 	}
 	return QString();
 }
@@ -121,13 +115,13 @@ interpolation_unavailable_reason(const QString &v_bin_dir)
 {
 	if (v_bin_dir.isEmpty())
 	{
-		return translate("引擎目录未找到");
+		return QCoreApplication::translate("EngineCatalog", "引擎目录未找到");
 	}
 
 	const QString executable = interpolation_executable(v_bin_dir);
 	if (!QFileInfo(executable).isFile())
 	{
-		return translate("RIFE 插帧引擎未安装：找不到 %1").arg(executable);
+		return QCoreApplication::translate("EngineCatalog", "RIFE 插帧引擎未安装：找不到 %1").arg(executable);
 	}
 
 	const QString models_root = interpolation_models_root(v_bin_dir);
@@ -135,14 +129,14 @@ interpolation_unavailable_reason(const QString &v_bin_dir)
 		interpolation_model_directory());
 	if (!QFileInfo(model_dir).isDir())
 	{
-		return translate("RIFE 模型目录缺失：%1").arg(model_dir);
+		return QCoreApplication::translate("EngineCatalog", "RIFE 模型目录缺失：%1").arg(model_dir);
 	}
 	const QString missing = first_missing_weight(
 		{ QDir(model_dir).filePath(QStringLiteral("flownet.param")),
 		  QDir(model_dir).filePath(QStringLiteral("flownet.bin")) });
 	if (!missing.isEmpty())
 	{
-		return translate("RIFE 模型权重文件缺失：%1").arg(missing);
+		return QCoreApplication::translate("EngineCatalog", "RIFE 模型权重文件缺失：%1").arg(missing);
 	}
 	return QString();
 }
@@ -158,7 +152,7 @@ engine_unavailable_reason(const QString &v_bin_dir, EngineFamily v_family)
 {
 	if (v_bin_dir.isEmpty())
 	{
-		return translate("引擎目录未找到");
+		return QCoreApplication::translate("EngineCatalog", "引擎目录未找到");
 	}
 	if (v_family == EngineFamily::RIFE)
 	{
@@ -168,7 +162,7 @@ engine_unavailable_reason(const QString &v_bin_dir, EngineFamily v_family)
 	const ExeCommand::EngineInfo info = ExeCommand::engine_info(v_bin_dir, v_family);
 	if (!info.m_installed)
 	{
-		return translate("引擎未安装：找不到 %1").arg(info.m_executable);
+		return QCoreApplication::translate("EngineCatalog", "引擎未安装：找不到 %1").arg(info.m_executable);
 	}
 
 	const QList<ModelType> models = model_types_for_engine(v_family);
@@ -181,7 +175,7 @@ engine_unavailable_reason(const QString &v_bin_dir, EngineFamily v_family)
 	}
 	if (models.isEmpty())
 	{
-		return translate("引擎未关联任何模型：%1")
+		return QCoreApplication::translate("EngineCatalog", "引擎未关联任何模型：%1")
 			.arg(engine_family_name(v_family));
 	}
 	// 引擎已安装但该族没有任何完整模型：给出第一个模型的缺失原因（含路径）

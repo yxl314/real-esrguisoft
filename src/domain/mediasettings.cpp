@@ -45,6 +45,14 @@ model_type_to_string(ModelType v_type)
 			return QStringLiteral("realesrgan-x4plus-anime");
 		case ModelType::REAL_ESR_ANIMEVIDEOV3:
 			return QStringLiteral("realesr-animevideov3");
+		case ModelType::REALCUGAN_SE:
+			return QStringLiteral("models-se");
+		case ModelType::REALCUGAN_PRO:
+			return QStringLiteral("models-pro");
+		case ModelType::WAIFU2X_CUNET:
+			return QStringLiteral("models-cunet");
+		case ModelType::REALSR_X4:
+			return QStringLiteral("models-DF2K");
 	}
 	return QStringLiteral("realesrgan-x4plus");
 }
