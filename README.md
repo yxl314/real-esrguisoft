@@ -4,6 +4,11 @@
 图片逐张超分、视频拆帧超分后重新编码，全部编排放进进程内完成（媒体层直接链接 libav*，
 不再调用 ffmpeg.exe / ffprobe.exe）。
 
+> ⚠️ **运行前提（强制）**：使用本软件前**必须完全退出 GamePP（游戏加加），包括其注入平台
+> `GPPPlatform.exe`**。GamePP 会在本软件显示窗口后注入 `GPP64.dll`，导致进程约 2–3 秒内以
+> `0xC0000005` 崩溃；本项目**不支持**与 GamePP 共存。详见
+> [docs/design/crash-diagnostics.md](docs/design/crash-diagnostics.md)。
+
 ## 功能特性
 
 - **图片处理**：单张 / 批量图片超分辨率放大
@@ -112,6 +117,21 @@ bash tools/fetch-engines.sh --check-only
 故障排查见 [docs/design/engines.md](docs/design/engines.md)。
 
 ## 系统要求
+
+### 运行要求（强制）：必须关闭 GamePP
+
+- **GamePP（游戏加加）及其注入平台 `GPPPlatform.exe` 与用户本软件不兼容。** GamePP 会在本软件
+  显示主窗口后向进程注入 `GPP64.dll`，导致启动约 2–3 秒后以 `0xC0000005`（访问违例）崩溃；
+  Windows 事件日志中崩溃模块为 `GPP64.dll`（二次崩溃可能显示 `ntdll.dll`）。
+- 使用本软件前**必须完全退出 GamePP**：
+  1. 托盘/任务栏退出 GamePP 主程序；
+  2. 任务管理器确认没有 `GamePP.exe`、`GPPPlatform.exe` 残留进程；
+  3. 若 GamePP 被自动拉起，禁用其开机启动项/计划任务 `GamePlusPlus`。
+- 本项目**不提供与 GamePP 共存的能力**（不尝试卸载/阻止第三方注入，也不以管理员运行规避）；
+  未关闭 GamePP 时软件会在启动阶段崩溃，属预期现象。
+- 崩溃时会生成诊断日志（含已加载模块清单与已知注入标记），位置见
+  [docs/design/crash-diagnostics.md](docs/design/crash-diagnostics.md)。
+- 其他带全局注入的 overlay/加速软件（如 GameViewer 等）若出现同样的启动崩溃，按相同方式关闭。
 
 ### Windows（完整功能，目标环境）
 
@@ -624,6 +644,8 @@ CRF（Constant Rate Factor）控制视频质量，范围 0-51：
 
 ## 已知限制
 
+- **与 GamePP 不兼容（必须关闭）**：GamePP / `GPPPlatform.exe` 注入会导致本软件启动后
+  2–3 秒内崩溃（`GPP64.dll`），使用前必须完全退出 GamePP；详见「系统要求 → 运行要求」。
 - **Linux 上超分引擎需自行安装**：随仓库分发的 `bin/realesrgan/` 是 Windows PE；
   Linux 可构建并运行 GUI/媒体层，引擎层已支持 Linux 无后缀可执行文件，用
   `tools/fetch-engines.sh` 下载 Linux 版引擎即可跑真实链路（已在 Ubuntu 26.04 +
@@ -682,3 +704,4 @@ CRF（Constant Rate Factor）控制视频质量，范围 0-51：
 - [FFmpeg](https://ffmpeg.org/) - 视频处理
 - [Qt](https://www.qt.io/) - GUI 框架
 - [Lucide](https://lucide.dev/) - 图标（ISC）
+

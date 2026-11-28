@@ -53,8 +53,9 @@ bin/
   - REAL_CUGAN：`-n <降噪> -s <倍数> -c 3 -t -j -m`
   - WAIFU2X：`-n <降噪> -s <倍数> -t -j -m`
   - REAL_SR：`-s 4 -t -j -m`（无 `-n`）
-- `QStringList interpolate_arguments(in, out, multiplier, gpu, tta, threads, model_dir,
-  safe_retry)`：`-i -o -n <倍数> -f png -g -x -j -m`（RIFE 无 `-t`）
+- `QStringList interpolate_arguments(in, out, target_frame_count, gpu, tta, threads, model_dir,
+  safe_retry)`：`-i -o -n <目标输出帧数> -f png -g -x -j -m`（RIFE 无 `-t`；`-n` 是**目标总帧数**
+  而非倍数，插帧 ×N 时传 `输入帧数 × N`）
 
 ### 4.2 `EngineCatalog`（`src/infrastructure/enginecatalog.*`）
 
@@ -64,8 +65,15 @@ bin/
 ### 4.3 `FrameInterpolator`（`src/infrastructure/media/frameinterpolator.*`）
 
 `Result run(exe, Options)` 阻塞执行 RIFE：
-输入 PNG 序列目录 → 输出 PNG 序列目录，帧数 ×multiplier。
-要求：进度回调、取消检查、产物帧数校验、失败原因可读。
+输入 PNG 序列目录 → 输出 PNG 序列目录，帧数 = 输入帧数 × multiplier。
+
+- **50 帧/批 + 1 帧重叠**：单批最多处理 50 个"新"输入帧（批输入 = 51 帧，末批为剩余帧），
+  每批独立引擎进程（批间由 ExeRunner 冷却），避免单个进程连续处理整段帧触发驱动 TDR
+  （A-8 加固扩展到 RIFE）；
+- 拼接规则：非首批丢弃第 1 个输出（与上批末帧重复），非末批丢弃末尾 `multiplier-1` 个
+  末帧重复帧，末批全部保留 → 总帧数 = 输入帧数 × multiplier；
+- 分批规划/拼接为纯函数（`plan_batches()` / `batched_frame_count()`），单测覆盖边界；
+- 要求：进度回调、取消检查、产物帧数校验、失败原因可读。
 
 ## 5. 视频管线（`src/model/videoprocessservice.cpp`）
 
@@ -102,4 +110,5 @@ INTERPOLATE（插帧开启）：探测 → 拆帧(PNG) → 插帧（RIFE）→ �
 - 集成：视频短片段分别跑「超分」「插帧」两种模式（互斥），校验输出分辨率 / 帧率 / 帧数 / 时长。
 - 引擎/驱动验证纪律见 `docs/design/agent-verification-rules.md`（子 agent 不运行软件本体与真实引擎）。
 - 双端：Windows（MSYS2 UCRT64 + Qt 6.12）与 Ubuntu（系统 Qt 6.10 + FFmpeg dev）。
+
 
