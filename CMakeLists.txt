@@ -101,6 +101,8 @@ add_library(resr_core STATIC
     src/infrastructure/enginecatalog.cpp
     src/infrastructure/exeoutputparser.cpp
     src/infrastructure/exerunner.cpp
+    # 崩溃防护 / 第三方注入诊断（纯 Qt，不依赖 libav*）
+    src/infrastructure/crashdiagnostics.cpp
     # 插帧执行器只依赖 ExeRunner / ExeCommand，不涉及 libav*，因此编入 resr_core
     src/infrastructure/media/frameinterpolator.cpp
 
