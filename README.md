@@ -18,8 +18,14 @@
     输出帧率 = 原帧率 × 倍数、时长不变；RIFE 按 50 帧/批执行（A-8 加固，避免驱动 TDR）
 - **多引擎超分**：Real-ESRGAN / Real-CUGAN / waifu2x / RealSR 四大引擎族；
   模型下拉按引擎分组，只展示「引擎已安装且权重完整」的模型，缺失引擎逐条给出原因与路径
-- **视频插帧**：RIFE（`rife-ncnn-vulkan`）帧率 ×2 / ×4，可与超分叠加；
-  输出帧率 = 原帧率 × 倍数、时长不变（原音频仍 stream copy）
+- **视频插帧**：RIFE（`rife-ncnn-vulkan`）帧率 ×2 / ×4；与超分互斥（插帧模式跳过超分、
+   保持原分辨率），输出帧率 = 原帧率 × 倍数、时长不变（原音频仍 stream copy）
+- **引擎串行保护**：进程内互斥 + 跨进程命名互斥闸门，多个程序实例/测试进程不会同时拉
+    真实引擎（避免并发 Vulkan 引擎触发 `nvlddmkm 153` 驱动崩溃）
+- **崩溃防护与诊断（Windows）**：启动检测 GamePP 注入并强制提示「必须关闭 GamePP」；
+    未处理异常写 `logs/crash-*.log`（异常码/崩溃模块/注入模块清单/最近日志尾部）
+- **显卡驱动看门狗（Windows）**：常驻 SYSTEM 任务，`nvlddmkm 153` 前兆或探活失败时
+    自动降载并恢复驱动（见 docs/design/gpu-watchdog.md）
 - **TTA 模式**：测试时增强，提升输出质量
 - **多 GPU 支持**：自动 / GPU 0/1/2
 - **实时进度 / 暂停 / 恢复 / 停止**：进度、当前文件与失败聚合统一由状态快照广播；
@@ -567,7 +573,7 @@ CRF（Constant Rate Factor）控制视频质量，范围 0-51：
 | 图片类型 | 真实图片 / 动漫图片（影响推荐模型） | 真实图片 |
 | 模型 | 按引擎分组：Real-ESRGAN（`realesrgan-x4plus` / `realesrgan-x4plus-anime` / `realesr-animevideov3`）、Real-CUGAN（`models-se` / `models-pro`）、waifu2x（`models-cunet`）、RealSR（`models-DF2K`） | `realesrgan-x4plus` |
 | 放大倍数 | 按模型描述表过滤：动漫视频 2x/3x/4x；Real-CUGAN SE 2x/3x/4x、PRO 2x/3x；waifu2x 2x；RealSR / x4plus 4x | 4x |
-| 视频插帧 | 关闭 / 帧率 ×2 / 帧率 ×4（仅视频模式；输出帧率 = 原帧率 × 倍数，时长不变） | 关闭 |
+| 处理方式 / 插帧设置 | 超分 / 插帧（互斥）；插帧仅视频模式可见：帧率 ×2 / ×4，输出帧率 = 原帧率 × 倍数、分辨率不变、时长不变 | 超分 |
 | 输出格式 | 图片：原格式 / jpg / png / webp；视频：原格式 / mp4 / mkv / avi / mov / webm | 原格式 |
 | TTA 模式 | 多次增强推理，质量更高、速度更慢 | 关闭 |
 | GPU 设备 | 自动 / GPU 0 / 1 / 2 | 自动 |
@@ -707,5 +713,6 @@ CRF（Constant Rate Factor）控制视频质量，范围 0-51：
 - [FFmpeg](https://ffmpeg.org/) - 视频处理
 - [Qt](https://www.qt.io/) - GUI 框架
 - [Lucide](https://lucide.dev/) - 图标（ISC）
+
 
 
