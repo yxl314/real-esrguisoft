@@ -99,3 +99,14 @@ add_executable(resr_pipeline_verify
 
 target_link_libraries(resr_pipeline_verify PRIVATE resr_core)
 target_link_libraries(resr_pipeline_verify PRIVATE resr_warnings)
+
+# ---------------------------------------------------------------------------
+# 多引擎 / 插帧端到端验收工具（真实素材 + 真实引擎，手动执行，不注册 ctest）
+#   build/tests/resr_feature_verify.exe --image-model realcugan_se --interpolate x2
+# ---------------------------------------------------------------------------
+add_executable(resr_feature_verify
+    feature_verify.cpp
+)
+
+target_link_libraries(resr_feature_verify PRIVATE resr_core)
+target_link_libraries(resr_feature_verify PRIVATE resr_warnings)
