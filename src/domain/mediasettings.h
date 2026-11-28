@@ -99,6 +99,9 @@ enum class VideoProcessingMode
 struct InterpolationSettings
 {
 	InterpolationMode m_mode = InterpolationMode::OFF;
+	// 转场阈值（场景切换检测）：0 = 关闭；有效范围 [0.0, 1.0]；仅在插帧模式
+	// 生效。跨场景不做插值（保持前一原始帧），避免鬼影 / 混合帧。
+	double m_scene_threshold = 0.0;
 };
 
 // 放大倍数枚举
@@ -299,6 +302,19 @@ interpolation_multiplier(InterpolationMode v_mode);
 // 插帧引擎（rife）的模型目录名（相对 bin/rife/，默认 rife-v4.6）
 QString
 interpolation_model_directory();
+
+// 转场阈值（场景切换检测，仅插帧模式生效）：
+//   - clamp_scene_threshold()：非有限值 / 越界回退 / clamp 到 [0, 1]；
+//   - scene_threshold_enabled()：插帧开启且阈值 > 0（入参是插帧设置，调用方
+//     需已确认视频模式；语义等价于 video_processing_mode(视频设置) == INTERPOLATE）；
+//   - scene_threshold_dump_value()：设置 dump 的两位小数文本（0.00 = 关闭），
+//     UI dump 与单测共用同一格式，避免两处格式化不一致。
+double
+clamp_scene_threshold(double v_threshold);
+bool
+scene_threshold_enabled(const InterpolationSettings &v_settings);
+QString
+scene_threshold_dump_value(double v_threshold);
 
 // 视频处理方式：超分与插帧互斥（一次任务只做其中一种）。
 // 判定规则：插帧模式 != OFF ⇒ INTERPOLATE（跳过超分），否则 UPSCALE。

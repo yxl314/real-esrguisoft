@@ -46,6 +46,10 @@ class FrameInterpolator
 		bool m_tta = false;
 		int m_multiplier = 2;	   // 输出帧率倍数 2 / 4
 		int m_expected_frames = 0; // 期望输出帧数（0 = 按输入帧数×倍数计算）
+		// 场景切换下标（原始帧 0 基，已排序去重，可空）：元素 k 表示第 k 帧
+		// 与第 k+1 帧之间是场景切换。全部插帧 / 重命名完成后按
+		// scene_hold_pairs() 用「前一原始帧」覆盖跨场景插值帧（不增删帧）。
+		QList<int> m_scene_cuts;
 	};
 
 	struct Result
@@ -81,6 +85,30 @@ class FrameInterpolator
 	static bool
 	scaled_frame_rate(int v_frame_rate_num, int v_frame_rate_den,
 					  int v_multiplier, int *v_out_num, int *v_out_den);
+
+	// ------------------------------------------------------------------
+	// 跨场景保持（转场阈值 > 0 时生效）
+	//
+	// RIFE 在场景切换处会生成本质上是两段无关画面混合的插值帧（鬼影）。
+	// 工程折中：切点处不生成插值帧，用「前一原始帧」的拷贝替代，帧数 / 帧率 /
+	// 时长完全不变（只做替换输出帧，不删帧 / 不加帧）。
+	//
+	// 输出布局（K 倍，见 docs/design/interpolation.md §3）：原始帧 Fk 位于输出
+	// 下标 k×K；cut k 之后本应出现 K-1 个插值帧（下标 k×K+1 .. k×K+K-1），
+	// 全部替换为下标 k×K（= Fk）的拷贝。
+	// ------------------------------------------------------------------
+	struct SceneHoldPair
+	{
+		int m_destination = 0; // 输出帧下标（0 基，frame%08d 的第 n 帧）
+		int m_source = 0;	   // 替代来源帧下标（cut 前一个原始帧的输出位置）
+	};
+
+	// 纯函数：对每个 cut k（0 <= k <= input_frames-2）生成上述替换对；
+	// 越界 / 重复 cut 忽略，multiplier <= 1 或输入帧数 <= 1 时返回空列表。
+	// 结果按 m_destination 升序。
+	static QList<SceneHoldPair>
+	scene_hold_pairs(int v_input_frames, int v_multiplier,
+					 const QList<int> &v_scene_cuts);
 
 	// ------------------------------------------------------------------
 	// 分批执行（A-8 视频帧分批加固扩展到插帧）

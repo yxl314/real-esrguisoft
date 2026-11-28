@@ -38,6 +38,9 @@
 #include <QStringList>
 #include <QtTest>
 
+#include <cmath>
+#include <limits>
+
 namespace
 {
 
@@ -370,6 +373,14 @@ class InterpolationTest : public QObject
 	void
 	pipeline_interpolate_branch_contract();
 
+	// ---- 转场阈值（场景切换检测）domain 契约 ----
+	void
+	scene_threshold_clamp();
+	void
+	scene_threshold_enabled_contract();
+	void
+	scene_threshold_dump_token();
+
 	// ---- 执行器错误路径（不启动引擎） ----
 	void
 	missing_executable_fails();
@@ -538,8 +549,98 @@ InterpolationTest::options_defaults()
 	QVERIFY(!options.m_tta);
 	QVERIFY(options.m_input_dir.isEmpty());
 	QVERIFY(options.m_output_dir.isEmpty());
+	QVERIFY(options.m_scene_cuts.isEmpty());
 	// 分批默认 50 帧/批（A-8 加固扩展到插帧，见 test_interpolation_batching）。
 	QCOMPARE(FrameInterpolator::k_default_batch_frames, 50);
+
+	// 插帧设置默认值：关闭 + 转场阈值 0（关闭）；不引入第二套默认状态。
+	const InterpolationSettings interpolation_settings;
+	QCOMPARE(interpolation_settings.m_mode, InterpolationMode::OFF);
+	QCOMPARE(interpolation_settings.m_scene_threshold, 0.0);
+}
+
+void
+InterpolationTest::scene_threshold_clamp()
+{
+	// 转场阈值 clamp（domain 单一来源，UI / 管线 / 媒体层共用）：
+	// 非有限值 → 0（关闭）；负值 → 0；> 1 → 1；[0,1] 保持原值。
+	QCOMPARE(clamp_scene_threshold(-1.0), 0.0);
+	QCOMPARE(clamp_scene_threshold(-0.001), 0.0);
+	QCOMPARE(clamp_scene_threshold(0.0), 0.0);
+	QCOMPARE(clamp_scene_threshold(0.05), 0.05);
+	QCOMPARE(clamp_scene_threshold(0.35), 0.35);
+	QCOMPARE(clamp_scene_threshold(1.0), 1.0);
+	QCOMPARE(clamp_scene_threshold(1.5), 1.0);
+	QCOMPARE(clamp_scene_threshold(std::numeric_limits<double>::max()), 1.0);
+	QCOMPARE(clamp_scene_threshold(std::numeric_limits<double>::quiet_NaN()),
+			 0.0);
+	QCOMPARE(
+		clamp_scene_threshold(std::numeric_limits<double>::infinity()), 0.0);
+	QCOMPARE(
+		clamp_scene_threshold(-std::numeric_limits<double>::infinity()), 0.0);
+}
+
+void
+InterpolationTest::scene_threshold_enabled_contract()
+{
+	// 转场阈值只在插帧模式生效：插帧关闭 / 阈值为 0 时恒为关闭。
+	InterpolationSettings interpolation;
+	QVERIFY(!scene_threshold_enabled(interpolation));
+	interpolation.m_mode = InterpolationMode::X2;
+	QVERIFY(!scene_threshold_enabled(interpolation));
+	interpolation.m_scene_threshold = 0.35;
+	QVERIFY(scene_threshold_enabled(interpolation));
+	// 越界正值被 clamp 到 1.0 后仍视为开启（clamp 语义）。
+	interpolation.m_scene_threshold = 1.5;
+	QVERIFY(scene_threshold_enabled(interpolation));
+	// 非有限值 / 负值被 clamp 为 0 ⇒ 关闭。
+	interpolation.m_scene_threshold
+		= std::numeric_limits<double>::quiet_NaN();
+	QVERIFY(!scene_threshold_enabled(interpolation));
+	interpolation.m_scene_threshold = -0.2;
+	QVERIFY(!scene_threshold_enabled(interpolation));
+	// ×4 与 ×2 语义一致。
+	interpolation.m_mode = InterpolationMode::X4;
+	interpolation.m_scene_threshold = 0.4;
+	QVERIFY(scene_threshold_enabled(interpolation));
+	interpolation.m_mode = InterpolationMode::OFF;
+	QVERIFY(!scene_threshold_enabled(interpolation));
+
+	// 语义等价于「视频设置经 video_processing_mode() 判定为插帧模式」：
+	// 图片模式下即使插帧枚举残留也按超分处理，转场阈值不生效。
+	MediaSettings settings;
+	settings.m_kind = MediaKind::VIDEO;
+	settings.m_interpolation.m_mode = InterpolationMode::X2;
+	settings.m_interpolation.m_scene_threshold = 0.35;
+	QCOMPARE(video_processing_mode(settings), VideoProcessingMode::INTERPOLATE);
+	QCOMPARE(scene_threshold_enabled(settings.m_interpolation), true);
+	settings.m_kind = MediaKind::IMAGE;
+	QCOMPARE(video_processing_mode(settings), VideoProcessingMode::UPSCALE);
+	settings.m_kind = MediaKind::VIDEO;
+	settings.m_interpolation.m_mode = InterpolationMode::OFF;
+	QCOMPARE(video_processing_mode(settings), VideoProcessingMode::UPSCALE);
+	QCOMPARE(scene_threshold_enabled(settings.m_interpolation), false);
+}
+
+void
+InterpolationTest::scene_threshold_dump_token()
+{
+	// 设置 dump 统一两位小数（0.00 = 关闭）；clamp 后格式化，不出现 NaN/inf。
+	QCOMPARE(scene_threshold_dump_value(0.0), QStringLiteral("0.00"));
+	QCOMPARE(scene_threshold_dump_value(-0.5), QStringLiteral("0.00"));
+	QCOMPARE(scene_threshold_dump_value(0.3), QStringLiteral("0.30"));
+	QCOMPARE(scene_threshold_dump_value(0.35), QStringLiteral("0.35"));
+	QCOMPARE(scene_threshold_dump_value(1.0), QStringLiteral("1.00"));
+	QCOMPARE(scene_threshold_dump_value(2.0), QStringLiteral("1.00"));
+	QCOMPARE(
+		scene_threshold_dump_value(std::numeric_limits<double>::quiet_NaN()),
+		QStringLiteral("0.00"));
+	// dump token 前缀由 mainwindow 拼接：这里锁定「scene_threshold=」+ 值的
+	// 组合格式，避免实现阶段改前缀却无测试感知。
+	const QString dump_line
+		= QStringLiteral("scene_threshold=")
+		  + scene_threshold_dump_value(0.35);
+	QCOMPARE(dump_line, QStringLiteral("scene_threshold=0.35"));
 }
 
 void

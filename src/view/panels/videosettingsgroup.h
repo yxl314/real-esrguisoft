@@ -9,8 +9,9 @@
 // 超分），本卡不保存第二套处理方式状态 —— 组合框的 UI 选择只映射为
 // MediaSettings::m_interpolation（超分 → OFF；插帧 → X2 / X4）。
 //   - 超分模式：隐藏插帧设置行；模型 / 放大倍数由基本设置卡展示；
-//   - 插帧模式：展示「插帧设置」行（帧率 ×2 / ×4，默认 ×2）与输出语义提示，
-//     基本设置卡隐藏（并禁用）模型 / 放大倍数。
+//   - 插帧模式：展示「插帧设置」行（帧率 ×2 / ×4，默认 ×2）、「转场阈值」行
+//     （0.00–1.00，0 = 关闭，默认关闭）与输出语义提示，基本设置卡隐藏（并
+//     禁用）模型 / 放大倍数。
 // 编码格式 / 编码质量在两种处理方式下均可见，切换处理方式不改变其选择。
 //
 // 图片模式下整卡隐藏（卡片外壳保留），RIFE 插帧引擎缺失时禁用「插帧」选项、
@@ -26,6 +27,7 @@ class ActionButton;
 class HintLabel;
 class LabeledWidget;
 class QComboBox;
+class QDoubleSpinBox;
 
 class VideoSettingsGroup : public CardWidget
 {
@@ -44,6 +46,11 @@ class VideoSettingsGroup : public CardWidget
 	// 插帧设置：超分模式恒为 OFF；插帧模式为 X2 / X4（默认 X2）
 	InterpolationMode
 	interpolation() const;
+	// 转场阈值（场景切换检测）：0.00 = 关闭（默认）；仅插帧模式生效。
+	// 返回控件当前值（已 clamp 到 [0, 1]），是否生效由 collect_settings 按
+	// 处理方式统一判定。
+	double
+	scene_threshold() const;
 
 	// 图片模式下隐藏编码 / 处理方式 / 插帧相关控件、显示提示（卡片外壳保留）
 	void
@@ -96,10 +103,12 @@ class VideoSettingsGroup : public CardWidget
 	LabeledWidget *m_encoding_row;
 	LabeledWidget *m_quality_row;
 	LabeledWidget *m_interpolation_row;
+	LabeledWidget *m_scene_threshold_row;
 	QComboBox *m_processing_mode_combo;
 	QComboBox *m_encoding_combo;
 	QComboBox *m_quality_combo;
 	QComboBox *m_interpolation_combo;
+	QDoubleSpinBox *m_scene_threshold_spin;
 	HintLabel *m_image_mode_hint;
 	HintLabel *m_interpolation_hint;
 	HintLabel *m_interpolation_install_hint;

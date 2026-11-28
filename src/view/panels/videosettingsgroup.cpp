@@ -6,6 +6,7 @@
 #include "tooltips.h"
 
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QSignalBlocker>
 #include <QStandardItemModel>
 #include <QVBoxLayout>
@@ -23,6 +24,8 @@ const int K_QUALITY_WIDTH = 96;
 // 箭头预留 24px 后 128 可完整显示；两行同宽便于左右对齐。
 const int K_PROCESSING_MODE_WIDTH = 128;
 const int K_INTERPOLATION_WIDTH = 128;
+// 转场阈值：两位小数 + 上下箭头，96px 足够显示「0.00」；与编码质量同宽。
+const int K_SCENE_THRESHOLD_WIDTH = 96;
 
 template <typename T>
 T
@@ -79,10 +82,12 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 									 this)),
 	  m_processing_mode_row(nullptr), m_encoding_row(nullptr),
 	  m_quality_row(nullptr), m_interpolation_row(nullptr),
+	  m_scene_threshold_row(nullptr),
 	  m_processing_mode_combo(new QComboBox(this)),
 	  m_encoding_combo(new QComboBox(this)),
 	  m_quality_combo(new QComboBox(this)),
 	  m_interpolation_combo(new QComboBox(this)),
+	  m_scene_threshold_spin(new QDoubleSpinBox(this)),
 	  m_image_mode_hint(new HintLabel(
 		  VideoSettingsGroup::tr("切换到视频处理后可设置编码与质量"), this)),
 	  m_interpolation_hint(new HintLabel(QString(), this)),
@@ -139,6 +144,19 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 	m_interpolation_row = new LabeledWidget(VideoSettingsGroup::tr("插帧设置"),
 											m_interpolation_combo, this);
 	body_layout()->addWidget(m_interpolation_row);
+
+	// —— 转场阈值：场景切换检测（0.00 = 关闭，仅插帧模式展示）——
+	m_scene_threshold_spin->setObjectName(
+		QStringLiteral("sceneThresholdSpin"));
+	m_scene_threshold_spin->setRange(0.0, 1.0);
+	m_scene_threshold_spin->setSingleStep(0.05);
+	m_scene_threshold_spin->setDecimals(2);
+	m_scene_threshold_spin->setValue(0.0);
+	m_scene_threshold_spin->setFixedWidth(K_SCENE_THRESHOLD_WIDTH);
+	m_scene_threshold_spin->setFixedHeight(K_CONTROL_HEIGHT);
+	m_scene_threshold_row = new LabeledWidget(VideoSettingsGroup::tr("转场阈值"),
+											  m_scene_threshold_spin, this);
+	body_layout()->addWidget(m_scene_threshold_row);
 
 	// 插帧输出语义（输出帧率 = 原帧率 × 倍数，分辨率不变、不做超分）
 	m_interpolation_hint->setWordWrap(true);
@@ -197,6 +215,14 @@ VideoSettingsGroup::interpolation() const
 			   : InterpolationMode::X2;
 }
 
+double
+VideoSettingsGroup::scene_threshold() const
+{
+	// 控件值本身就是领域合法值（范围 [0,1]、两位小数）；这里再 clamp 一次
+	// 作为防御（程序化写入非法值时不把脏数据传给领域层）。
+	return clamp_scene_threshold(m_scene_threshold_spin->value());
+}
+
 void
 VideoSettingsGroup::set_controls_visible(bool v_visible)
 {
@@ -237,9 +263,11 @@ VideoSettingsGroup::reset_to_defaults()
 {
 	select_combo_enum(m_encoding_combo, VideoEncoding::H264);
 	select_combo_enum(m_quality_combo, VideoQuality::BALANCED);
-	// 处理方式回到「超分」；帧率倍数回到默认 ×2（供下次切到插帧模式使用）
+	// 处理方式回到「超分」；帧率倍数回到默认 ×2（供下次切到插帧模式使用），
+	// 转场阈值归零（默认关闭）。
 	select_combo_enum(m_processing_mode_combo, VideoProcessingMode::UPSCALE);
 	select_combo_enum(m_interpolation_combo, InterpolationMode::X2);
+	m_scene_threshold_spin->setValue(0.0);
 	refresh_processing_mode_visibility();
 }
 
@@ -258,6 +286,9 @@ VideoSettingsGroup::refresh_processing_mode_visibility()
 		  && processing_mode() == VideoProcessingMode::INTERPOLATE;
 	m_interpolation_row->setVisible(interpolate);
 	m_interpolation_combo->setEnabled(interpolate && m_interpolation_available);
+	// 转场阈值（场景切换检测）仅在插帧模式展示；图片 / 超分模式隐藏。
+	m_scene_threshold_row->setVisible(interpolate);
+	m_scene_threshold_spin->setEnabled(interpolate && m_interpolation_available);
 
 	// 「插帧」选项不可用的原因（视频模式常驻；图片模式由整卡隐藏说明）
 	m_interpolation_install_hint->setVisible(m_controls_visible
@@ -295,7 +326,9 @@ VideoSettingsGroup::refresh_interpolation_hint()
 	const int multiplier = interpolation_multiplier(interpolation());
 	m_interpolation_hint->setText(
 		VideoSettingsGroup::tr(
-			"输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。")
+			"输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。\n"
+			"转场阈值 > 0 时，场景切换处不生成插值帧（用前一原始帧替代），"
+			"帧数 / 帧率 / 时长不变。")
 			.arg(multiplier));
 	m_interpolation_hint->set_error(false);
 }
@@ -410,6 +443,11 @@ VideoSettingsGroup::update_tooltips()
 	m_interpolation_combo->setToolTip(VideoSettingsGroup::tr(
 		"插帧设置：帧率 ×2 / 帧率 ×4。\n"
 		"输出帧率 = 原帧率 × 倍数，分辨率不变，不做超分。"));
+	m_scene_threshold_spin->setToolTip(VideoSettingsGroup::tr(
+		"转场阈值（场景切换检测）：0.00 = 关闭（默认）。\n"
+		"推荐 0.30～0.40；值越大命中越少。\n"
+		"相邻帧差异超过阈值的切换处不生成插值帧（用前一原始帧替代），"
+		"避免鬼影 / 混合帧；帧数 / 帧率 / 时长不变。"));
 }
 
 void
@@ -417,7 +455,8 @@ VideoSettingsGroup::update_label_widths()
 {
 	int width = LabeledWidget::default_label_width();
 	const LabeledWidget *rows[] = { m_processing_mode_row, m_encoding_row,
-									m_quality_row, m_interpolation_row };
+									m_quality_row, m_interpolation_row,
+									m_scene_threshold_row };
 	for (const LabeledWidget *row : rows)
 	{
 		if (row != nullptr && row->label() != nullptr)
@@ -426,7 +465,8 @@ VideoSettingsGroup::update_label_widths()
 		}
 	}
 	for (LabeledWidget *row : { m_processing_mode_row, m_encoding_row,
-								m_quality_row, m_interpolation_row })
+								m_quality_row, m_interpolation_row,
+								m_scene_threshold_row })
 	{
 		if (row != nullptr)
 		{
@@ -443,6 +483,7 @@ VideoSettingsGroup::retranslate_ui()
 	m_encoding_row->set_label(VideoSettingsGroup::tr("编码格式"));
 	m_quality_row->set_label(VideoSettingsGroup::tr("编码质量"));
 	m_interpolation_row->set_label(VideoSettingsGroup::tr("插帧设置"));
+	m_scene_threshold_row->set_label(VideoSettingsGroup::tr("转场阈值"));
 	m_image_mode_hint->setText(
 		VideoSettingsGroup::tr("切换到视频处理后可设置编码与质量"));
 	m_refresh_btn->setToolTip(VideoSettingsGroup::tr("恢复视频默认设置"));

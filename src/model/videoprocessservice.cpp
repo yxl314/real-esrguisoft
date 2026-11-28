@@ -369,12 +369,20 @@ class VideoJobWorker : public QObject
 				  ? interpolation_multiplier(
 						m_request.m_settings.m_interpolation.m_mode)
 				  : 1;
+		// 转场阈值仅插帧模式生效（0 = 关闭）；日志与后续拆帧使用同一份
+		// clamp 后的值，避免界面 / 日志 / 实际检测三处不一致。
+		const double video_scene_threshold
+			= (video_mode == VideoProcessingMode::INTERPOLATE)
+				  ? clamp_scene_threshold(
+						m_request.m_settings.m_interpolation.m_scene_threshold)
+				  : 0.0;
 		if (video_mode == VideoProcessingMode::INTERPOLATE)
 		{
 			LOG_INFO(
-				QStringLiteral(
-					"Video processing mode: interpolate (x%1, upscale skipped)")
-					.arg(video_interpolation_factor));
+				QStringLiteral("Video processing mode: interpolate (x%1, "
+							   "upscale skipped, scene_threshold=%2)")
+					.arg(video_interpolation_factor)
+					.arg(QString::number(video_scene_threshold, 'f', 2)));
 		}
 		else
 		{
@@ -688,6 +696,13 @@ class VideoJobWorker : public QObject
 			= interpolate_mode ? interpolation_multiplier(
 									 effective_settings.m_interpolation.m_mode)
 							   : 1;
+		// 转场阈值（场景切换检测）仅插帧模式生效：超分模式恒为 0（关闭），
+		// 拆帧阶段不做任何额外缩略图转换。
+		const double scene_threshold
+			= interpolate_mode
+				  ? clamp_scene_threshold(
+						effective_settings.m_interpolation.m_scene_threshold)
+				  : 0.0;
 		const double decode_progress_end = interpolate_mode ? 15.0 : 10.0;
 		const double upscale_progress_end = 85.0;
 		const double interpolation_progress_end
@@ -778,6 +793,8 @@ class VideoJobWorker : public QObject
 		decode_options.m_frame_prefix = QStringLiteral("frame");
 		decode_options.m_frame_extension = QStringLiteral("png");
 		decode_options.m_max_frames = m_request.m_max_video_frames;
+		// 转场阈值：只在插帧模式传入（超分模式 0 = 关闭，不增加解码开销）。
+		decode_options.m_scene_threshold = scene_threshold;
 
 		const FrameDecoder::Result decode_result
 			= decoder.decode_to_png_sequence(v_input_file, frames_dir,
@@ -792,6 +809,14 @@ class VideoJobWorker : public QObject
 				= QCoreApplication::translate("VideoJobWorker", "拆帧失败: %1")
 					  .arg(decode_result.m_error.m_message);
 			return false;
+		}
+		if (interpolate_mode && scene_threshold > 0.0)
+		{
+			// 场景切换检测结果：cuts 交由插帧阶段做「跨场景保持」。
+			LOG_INFO(
+				QStringLiteral("Scene cuts detected: %1 (threshold=%2)")
+					.arg(decode_result.m_scene_cuts.size())
+					.arg(QString::number(scene_threshold, 'f', 2)));
 		}
 		const int frame_count = decode_result.m_frames_written;
 		if (frame_count <= 0)
@@ -1233,6 +1258,9 @@ class VideoJobWorker : public QObject
 			interpolation_options.m_expected_frames
 				= FrameInterpolator::target_frame_count(frame_count,
 														interpolation_factor);
+			// 拆帧阶段检测到的场景切换下标：插帧完成后按「保留前一原始帧」
+			// 替换切点后的插值帧（帧数 / 帧率 / 时长不变）。
+			interpolation_options.m_scene_cuts = decode_result.m_scene_cuts;
 
 			LOG_INFO(QStringLiteral("Interpolating video frames (interpolation "
 									"mode, upscale skipped): %1 x%2 -> %3")

@@ -10,7 +10,9 @@
 #include <QImage>
 
 #include <algorithm>
+#include <array>
 #include <climits>
+#include <cmath>
 
 namespace
 {
@@ -115,7 +117,125 @@ convert_frame_to_image(const AVFrame *v_frame,
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// 场景切换检测（可选）：每帧缩放为 32x32 GRAY8 缩略图，相邻帧平均绝对差
+// 作为切换分数。缩略图转换上下文与 RGBA 全尺寸转换上下文分开缓存；阈值
+// 关闭时完全不创建，避免给普通拆帧增加额外开销。
+// ---------------------------------------------------------------------------
+constexpr int K_SCENE_THUMBNAIL_SIZE = 32;
+constexpr int K_SCENE_THUMBNAIL_PIXELS
+	= K_SCENE_THUMBNAIL_SIZE * K_SCENE_THUMBNAIL_SIZE;
+
+struct SceneThumbnailCache
+{
+	SwsContextPtr m_sws;
+	int m_width = 0;
+	int m_height = 0;
+	int m_pixel_format = -1;
+};
+
+// 把解码帧缩放为 32x32 GRAY8 缩略图；失败写入 v_error。
+bool
+convert_frame_to_scene_thumbnail(const AVFrame *v_frame,
+								 SceneThumbnailCache *v_cache,
+								 unsigned char *v_pixels, MediaError *v_error)
+{
+	const int width = v_frame->width;
+	const int height = v_frame->height;
+	if (width <= 0 || height <= 0)
+	{
+		*v_error = MediaError::make(
+			MediaErrorCode::DECODE_FAILED,
+			QCoreApplication::translate("FrameDecoder",
+										"场景检测缩略图帧尺寸非法：%1x%2")
+				.arg(width)
+				.arg(height));
+		return false;
+	}
+
+	const AVPixelFormat source_format
+		= static_cast<AVPixelFormat>(v_frame->format);
+	if (!v_cache->m_sws || v_cache->m_width != width
+		|| v_cache->m_height != height
+		|| v_cache->m_pixel_format != static_cast<int>(source_format))
+	{
+		v_cache->m_sws.reset(sws_getContext(
+			width, height, source_format, K_SCENE_THUMBNAIL_SIZE,
+			K_SCENE_THUMBNAIL_SIZE, AV_PIX_FMT_GRAY8, SWS_BILINEAR, nullptr,
+			nullptr, nullptr));
+		if (!v_cache->m_sws)
+		{
+			*v_error = MediaError::make(
+				MediaErrorCode::INTERNAL,
+				QCoreApplication::translate(
+					"FrameDecoder", "无法创建场景检测缩略图转换上下文（%1x%2）")
+					.arg(width)
+					.arg(height));
+			return false;
+		}
+		v_cache->m_width = width;
+		v_cache->m_height = height;
+		v_cache->m_pixel_format = static_cast<int>(source_format);
+	}
+
+	uint8_t *destination_data[4] = { v_pixels, nullptr, nullptr, nullptr };
+	int destination_linesize[4] = { K_SCENE_THUMBNAIL_SIZE, 0, 0, 0 };
+	const int scaled_rows
+		= sws_scale(v_cache->m_sws.get(), v_frame->data, v_frame->linesize, 0,
+					height, destination_data, destination_linesize);
+	if (scaled_rows <= 0)
+	{
+		*v_error = MediaError::make(
+			MediaErrorCode::DECODE_FAILED,
+			QCoreApplication::translate("FrameDecoder",
+										"场景检测缩略图转换失败"));
+		return false;
+	}
+	return true;
+}
+
 } // namespace
+
+double
+FrameDecoder::frame_scene_score(const unsigned char *v_cur,
+								const unsigned char *v_prev, int v_pixels)
+{
+	if (v_cur == nullptr || v_prev == nullptr || v_pixels <= 0)
+	{
+		return 0.0;
+	}
+	qint64 difference_sum = 0;
+	for (int index = 0; index < v_pixels; ++index)
+	{
+		difference_sum += qAbs(static_cast<int>(v_cur[index])
+							   - static_cast<int>(v_prev[index]));
+	}
+	return static_cast<double>(difference_sum)
+		   / (static_cast<double>(v_pixels) * 255.0);
+}
+
+QList<int>
+FrameDecoder::scene_cuts_from_scores(const QList<double> &v_scores,
+									 double v_threshold)
+{
+	QList<int> cuts;
+	// 阈值关闭（<= 0）或非有限：不产生 cut（与 Options.m_scene_threshold 语义
+	// 一致，调用方无需先判断）。
+	if (!std::isfinite(v_threshold) || v_threshold <= 0.0)
+	{
+		return cuts;
+	}
+	for (int index = 0; index < v_scores.size(); ++index)
+	{
+		const double score = v_scores.at(index);
+		// score >= threshold 即命中；NaN 分数视为无切换。
+		if (std::isfinite(score) && score >= v_threshold)
+		{
+			cuts.append(index);
+		}
+	}
+	return cuts;
+}
 
 void
 FrameDecoder::set_progress_callback(ProgressCallback v_callback)
@@ -322,6 +442,16 @@ FrameDecoder::decode_to_png_sequence(const QString &v_input_path,
 	int frames_written = 0;
 	bool reached_limit = false;
 
+	// 场景切换检测（可选）：阈值 > 0 时逐帧收集相邻帧分数，拆帧结束后统一
+	// 换算成 cuts（scene_cuts_from_scores 纯函数，便于单测）。
+	const bool scene_detection_enabled
+		= std::isfinite(v_options.m_scene_threshold)
+		  && v_options.m_scene_threshold > 0.0;
+	SceneThumbnailCache scene_thumbnail_cache;
+	std::array<unsigned char, K_SCENE_THUMBNAIL_PIXELS> previous_thumbnail{};
+	bool has_previous_thumbnail = false;
+	QList<double> scene_scores;
+
 	// 单帧写出：转换 + PNG 落盘 + 进度回调；供主循环与解码器 flush 复用
 	auto write_frame = [&]() -> bool
 	{
@@ -331,6 +461,28 @@ FrameDecoder::decode_to_png_sequence(const QString &v_input_path,
 		{
 			result.m_error = conversion_error;
 			return false;
+		}
+
+		// 场景切换检测：在写出 PNG 之前计算缩略图分数（检测关闭时不产生
+		// 任何额外转换开销）。
+		if (scene_detection_enabled)
+		{
+			std::array<unsigned char, K_SCENE_THUMBNAIL_PIXELS> thumbnail{};
+			if (!convert_frame_to_scene_thumbnail(
+					frame.get(), &scene_thumbnail_cache, thumbnail.data(),
+					&conversion_error))
+			{
+				result.m_error = conversion_error;
+				return false;
+			}
+			if (has_previous_thumbnail)
+			{
+				scene_scores.append(frame_scene_score(
+					thumbnail.data(), previous_thumbnail.data(),
+					K_SCENE_THUMBNAIL_PIXELS));
+			}
+			previous_thumbnail = thumbnail;
+			has_previous_thumbnail = true;
 		}
 
 		const QString file_path
@@ -511,6 +663,13 @@ FrameDecoder::decode_to_png_sequence(const QString &v_input_path,
 	}
 
 	result.m_frames_written = frames_written;
+	if (scene_detection_enabled)
+	{
+		// scores[k] 是第 k 帧与第 k+1 帧之间的分数 ⇒ cut 下标即 k；
+		// 末帧没有后继帧，不会产生 cut。
+		result.m_scene_cuts
+			= scene_cuts_from_scores(scene_scores, v_options.m_scene_threshold);
+	}
 	result.m_ok = true;
 	return result;
 }

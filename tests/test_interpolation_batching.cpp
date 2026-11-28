@@ -18,9 +18,14 @@
 // ============================================================================
 
 #include "frameinterpolator.h"
+#include "framedecoder.h"
 
+#include <QSet>
 #include <QStringList>
 #include <QtTest/QtTest>
+
+#include <cmath>
+#include <limits>
 
 namespace
 {
@@ -115,6 +120,22 @@ class InterpolationBatchingTest : public QObject
 	// ---- 单批（<= 51 帧）与改造前行为一致 ----
 	void
 	single_batch_unchanged();
+
+	// ---- 转场阈值：场景切换检测（拆帧层纯函数） ----
+	void
+	scene_score_boundaries();
+	void
+	scene_cuts_from_scores_boundaries();
+	void
+	scene_detection_defaults();
+
+	// ---- 转场阈值：跨场景保持（插帧层纯函数） ----
+	void
+	scene_hold_pairs_multiplier();
+	void
+	scene_hold_pairs_cut_edges();
+	void
+	scene_hold_pairs_invalid_inputs();
 };
 
 void
@@ -354,6 +375,248 @@ InterpolationBatchingTest::single_batch_unchanged()
 														   multiplier));
 		}
 	}
+}
+
+void
+InterpolationBatchingTest::scene_score_boundaries()
+{
+	// 帧间平均绝对差 / 255：纯函数不依赖 libav* / 真实引擎。
+	QCOMPARE(FrameDecoder::frame_scene_score(nullptr, nullptr, 16), 0.0);
+	// 非法像素数：视为无切换
+	const unsigned char black_pixels[4] = { 0, 0, 0, 0 };
+	const unsigned char white_pixels[4] = { 255, 255, 255, 255 };
+	QCOMPARE(FrameDecoder::frame_scene_score(white_pixels, black_pixels, 0),
+			 0.0);
+	QCOMPARE(FrameDecoder::frame_scene_score(nullptr, black_pixels, 4), 0.0);
+	// 同一帧：分数 0
+	QCOMPARE(FrameDecoder::frame_scene_score(black_pixels, black_pixels, 4),
+			 0.0);
+	// 完全反相：平均差 255 ⇒ 1.0
+	QCOMPARE(FrameDecoder::frame_scene_score(white_pixels, black_pixels, 4),
+			 1.0);
+	// 部分变化：(0+0+255+0) / 4 / 255 = 0.25
+	const unsigned char partial_pixels[4] = { 0, 0, 255, 0 };
+	QCOMPARE(FrameDecoder::frame_scene_score(partial_pixels, black_pixels, 4),
+			 0.25);
+	QVERIFY(std::isfinite(
+		FrameDecoder::frame_scene_score(partial_pixels, white_pixels, 4)));
+}
+
+void
+InterpolationBatchingTest::scene_cuts_from_scores_boundaries()
+{
+	// scores[k] 是第 k 帧与第 k+1 帧（0 基）之间的分数。
+	// 空分数序列：没有任何相邻帧对。
+	QVERIFY(FrameDecoder::scene_cuts_from_scores(
+				QList<double>(), 0.35)
+				.isEmpty());
+
+	// 全低：低于阈值不产生 cut。
+	QVERIFY(FrameDecoder::scene_cuts_from_scores(
+				{ 0.01, 0.2, 0.3499 }, 0.35)
+				.isEmpty());
+
+	// 等值阈值：score >= threshold 命中（0.25 二进制精确，避免浮点抖动）。
+	QCOMPARE(FrameDecoder::scene_cuts_from_scores({ 0.25 }, 0.25),
+			 QList<int>{ 0 });
+	// 0.35 这类十进制小数按 double 比较，仅验证 >= 语义本身成立。
+	QCOMPARE(FrameDecoder::scene_cuts_from_scores(
+				 { 0.35, 0.3499999999 }, 0.35),
+			 QList<int>{ 0 });
+
+	// 全高：逐对命中（下标升序）。
+	QCOMPARE(
+		FrameDecoder::scene_cuts_from_scores({ 0.9, 0.8, 1.0 }, 0.5),
+		(QList<int>{ 0, 1, 2 }));
+
+	// 单调分数：只有 >= 阈值的后半段命中。
+	QList<double> monotonic;
+	for (int index = 0; index <= 9; ++index)
+	{
+		monotonic.append(index / 10.0);
+	}
+	QCOMPARE(FrameDecoder::scene_cuts_from_scores(monotonic, 0.5),
+			 (QList<int>{ 5, 6, 7, 8, 9 }));
+
+	// 阈值关闭（0 / 负数）或非有限：不产生 cut。
+	QVERIFY(FrameDecoder::scene_cuts_from_scores({ 1.0, 1.0 }, 0.0).isEmpty());
+	QVERIFY(FrameDecoder::scene_cuts_from_scores({ 1.0, 1.0 }, -0.5).isEmpty());
+	QVERIFY(FrameDecoder::scene_cuts_from_scores(
+				{ 1.0, 1.0 },
+				std::numeric_limits<double>::quiet_NaN())
+				.isEmpty());
+	QVERIFY(FrameDecoder::scene_cuts_from_scores(
+				{ 1.0, 1.0 },
+				std::numeric_limits<double>::infinity())
+				.isEmpty());
+
+	// NaN 分数视为无切换，不污染其它帧对。
+	const double nan_value = std::numeric_limits<double>::quiet_NaN();
+	QCOMPARE(FrameDecoder::scene_cuts_from_scores({ nan_value, 0.9 }, 0.5),
+			 QList<int>{ 1 });
+}
+
+void
+InterpolationBatchingTest::scene_detection_defaults()
+{
+	// 默认关闭：不计算缩略图、不收集 cuts。
+	const FrameDecoder::Options decode_options;
+	QCOMPARE(decode_options.m_scene_threshold, 0.0);
+	const FrameDecoder::Result decode_result;
+	QVERIFY(decode_result.m_scene_cuts.isEmpty());
+	// 插帧执行器默认无场景保持。
+	const FrameInterpolator::Options interpolation_options;
+	QVERIFY(interpolation_options.m_scene_cuts.isEmpty());
+}
+
+void
+InterpolationBatchingTest::scene_hold_pairs_multiplier()
+{
+	// ×2：cut 3（第 3 帧与第 4 帧之间）→ 输出下标 7 替换为 6（= F3）。
+	{
+		const QList<FrameInterpolator::SceneHoldPair> pairs
+			= FrameInterpolator::scene_hold_pairs(8, 2, { 3 });
+		QCOMPARE(pairs.size(), 1);
+		QCOMPARE(pairs.first().m_destination, 7);
+		QCOMPARE(pairs.first().m_source, 6);
+	}
+	// ×4：cut 3 → 输出 13 / 14 / 15 都替换为 12（= F3）。
+	{
+		const QList<FrameInterpolator::SceneHoldPair> pairs
+			= FrameInterpolator::scene_hold_pairs(8, 4, { 3 });
+		QCOMPARE(pairs.size(), 3);
+		const QList<int> expected_destinations = { 13, 14, 15 };
+		for (int index = 0; index < pairs.size(); ++index)
+		{
+			QCOMPARE(pairs.at(index).m_destination,
+					 expected_destinations.at(index));
+			QCOMPARE(pairs.at(index).m_source, 12);
+		}
+	}
+	// 多个 cut（×2，N=6，cuts 0/2/4）：dest 1/5/9，source 0/4/8。
+	{
+		const QList<FrameInterpolator::SceneHoldPair> pairs
+			= FrameInterpolator::scene_hold_pairs(6, 2, { 0, 2, 4 });
+		QCOMPARE(pairs.size(), 3);
+		const QList<int> expected_destinations = { 1, 5, 9 };
+		const QList<int> expected_sources = { 0, 4, 8 };
+		for (int index = 0; index < pairs.size(); ++index)
+		{
+			QCOMPARE(pairs.at(index).m_destination,
+					 expected_destinations.at(index));
+			QCOMPARE(pairs.at(index).m_source, expected_sources.at(index));
+		}
+	}
+	// 帧数数学：替换对只覆盖「插值帧」，原始帧下标（k×倍数）不受影响。
+	// 对任意合法输入：合法 cut 数 ×（倍数−1）个替换对，目的下标互不重复。
+	for (const int input_frames : { 2, 3, 8, 50, 120 })
+	{
+		for (const int multiplier : { 2, 4 })
+		{
+			const QList<int> cuts
+				= { 0, 1, input_frames / 2, input_frames - 2,
+					input_frames - 1 };
+			QList<int> valid_cuts;
+			for (const int cut : cuts)
+			{
+				if (cut >= 0 && cut <= input_frames - 2
+					&& !valid_cuts.contains(cut))
+				{
+					valid_cuts.append(cut);
+				}
+			}
+			const QList<FrameInterpolator::SceneHoldPair> pairs
+				= FrameInterpolator::scene_hold_pairs(input_frames,
+													  multiplier, cuts);
+			QCOMPARE(pairs.size(), valid_cuts.size() * (multiplier - 1));
+			QSet<int> destinations;
+			for (const FrameInterpolator::SceneHoldPair &pair : pairs)
+			{
+				QVERIFY(pair.m_source >= 0);
+				QVERIFY(pair.m_destination > pair.m_source);
+				QVERIFY(pair.m_destination < input_frames * multiplier);
+				QCOMPARE(pair.m_source % multiplier, 0);
+				QVERIFY(pair.m_destination - pair.m_source < multiplier);
+				QVERIFY(!destinations.contains(pair.m_destination));
+				destinations.insert(pair.m_destination);
+			}
+		}
+	}
+}
+
+void
+InterpolationBatchingTest::scene_hold_pairs_cut_edges()
+{
+	// 首帧 cut（k = 0）：输出 1..K-1 用第一原始帧 F0 替代（不产生混合帧）。
+	{
+		const QList<FrameInterpolator::SceneHoldPair> pairs
+			= FrameInterpolator::scene_hold_pairs(4, 2, { 0 });
+		QCOMPARE(pairs.size(), 1);
+		QCOMPARE(pairs.first().m_destination, 1);
+		QCOMPARE(pairs.first().m_source, 0);
+	}
+	{
+		const QList<FrameInterpolator::SceneHoldPair> pairs
+			= FrameInterpolator::scene_hold_pairs(4, 4, { 0, 3 });
+		// k=0 产生 3 对；k=3 = N-1 是末帧 cut，没有后继帧，忽略。
+		QCOMPARE(pairs.size(), 3);
+		for (const FrameInterpolator::SceneHoldPair &pair : pairs)
+		{
+			QCOMPARE(pair.m_source, 0);
+		}
+	}
+	// 末帧 cut（k = N-1）：忽略（末帧没有后继帧，不存在跨场景插值帧）。
+	QVERIFY(FrameInterpolator::scene_hold_pairs(4, 2, { 3 }).isEmpty());
+	QVERIFY(FrameInterpolator::scene_hold_pairs(4, 4, { 3 }).isEmpty());
+	QVERIFY(FrameInterpolator::scene_hold_pairs(2, 2, { 1 }).isEmpty());
+	// 倒数第二帧 cut（k = N-2）是最后一个合法 cut。
+	{
+		const QList<FrameInterpolator::SceneHoldPair> pairs
+			= FrameInterpolator::scene_hold_pairs(4, 2, { 2 });
+		QCOMPARE(pairs.size(), 1);
+		QCOMPARE(pairs.first().m_destination, 5);
+		QCOMPARE(pairs.first().m_source, 4);
+	}
+	// 输入乱序时按目标下标升序输出（便于按最终序列顺序复制）。
+	{
+		const QList<FrameInterpolator::SceneHoldPair> pairs
+			= FrameInterpolator::scene_hold_pairs(6, 2, { 3, 1 });
+		QCOMPARE(pairs.size(), 2);
+		QCOMPARE(pairs.at(0).m_destination, 3);
+		QCOMPARE(pairs.at(1).m_destination, 7);
+	}
+}
+
+void
+InterpolationBatchingTest::scene_hold_pairs_invalid_inputs()
+{
+	// 空 cuts / 无合法 cut：无替换对
+	QVERIFY(FrameInterpolator::scene_hold_pairs(8, 2, QList<int>()).isEmpty());
+	// 重复 cut：去重后只产生一组替换对
+	{
+		const QList<FrameInterpolator::SceneHoldPair> pairs
+			= FrameInterpolator::scene_hold_pairs(5, 2, { 1, 1, 1 });
+		QCOMPARE(pairs.size(), 1);
+		QCOMPARE(pairs.first().m_destination, 3);
+		QCOMPARE(pairs.first().m_source, 2);
+	}
+	// 越界 cut（负值 / >= N-1）：忽略，不产生替换对
+	QVERIFY(
+		FrameInterpolator::scene_hold_pairs(5, 2, { -1, 5, 100 }).isEmpty());
+	// 有效 + 无效混合：只保留有效 cut，重复去重
+	{
+		const QList<FrameInterpolator::SceneHoldPair> pairs
+			= FrameInterpolator::scene_hold_pairs(5, 2, { 4, 1, -3, 1 });
+		QCOMPARE(pairs.size(), 1);
+		QCOMPARE(pairs.first().m_source, 2);
+	}
+	// 非法输入：帧数 <= 1（没有相邻帧对）/ 倍数 <= 1（没有插值帧）
+	QVERIFY(FrameInterpolator::scene_hold_pairs(0, 2, { 0 }).isEmpty());
+	QVERIFY(FrameInterpolator::scene_hold_pairs(-3, 2, { 0 }).isEmpty());
+	QVERIFY(FrameInterpolator::scene_hold_pairs(1, 2, { 0 }).isEmpty());
+	QVERIFY(FrameInterpolator::scene_hold_pairs(1, 4, { 0 }).isEmpty());
+	QVERIFY(FrameInterpolator::scene_hold_pairs(4, 1, { 0, 1, 2 }).isEmpty());
+	QVERIFY(FrameInterpolator::scene_hold_pairs(4, 0, { 0, 1, 2 }).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(InterpolationBatchingTest)

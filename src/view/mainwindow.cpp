@@ -25,6 +25,7 @@
 #include <QComboBox>
 #include <QDebug>
 #include <QCoreApplication>
+#include <QDoubleSpinBox>
 #include <QMetaObject>
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
@@ -826,6 +827,8 @@ MainWindow::setup_window_buttons()
 //   RESR_UI_IMAGE_TYPE = real|anime            切换图片类型（影响可选模型）
 //   RESR_UI_PROCESSING_MODE = upscale|interpolate  切换视频处理方式
 //   RESR_UI_INTERPOLATION = off|x2|x4          兼容旧钩子；x2/x4 隐含插帧模式
+//   RESR_UI_INTERPOLATION_MODEL = <token>      选择插帧模型（rife-v4.6 等）
+//   RESR_UI_SCENE_THRESHOLD = <0.00~1.00>      设置转场阈值（0 = 关闭）
 //   RESR_UI_LANG_SWITCH = zh|en                运行时切换语言（验证保留选择）
 //   RESR_UI_MODEL_POPUP = 1                    截图时展开模型下拉（核对分组）
 //   RESR_UI_DUMP_SETTINGS = <txt 路径>         导出 collect_settings() 快照
@@ -872,18 +875,23 @@ MainWindow::apply_debug_hooks()
 		= qEnvironmentVariable("RESR_UI_PROCESSING_MODE").trimmed().toLower();
 	const QString debug_interpolation
 		= qEnvironmentVariable("RESR_UI_INTERPOLATION").trimmed().toLower();
+	// RESR_UI_SCENE_THRESHOLD：设置转场阈值（0.00 = 关闭；非法值忽略）。
+	const QString debug_scene_threshold
+		= qEnvironmentVariable("RESR_UI_SCENE_THRESHOLD").trimmed();
 	// RESR_UI_LANG_SWITCH = zh|en：在选择之后做一次运行时语言切换，验证
 	// retranslate_ui() 重建条目时保留当前模型 / 倍数 / 处理方式 / 插帧选择。
 	const QString debug_language_switch
 		= qEnvironmentVariable("RESR_UI_LANG_SWITCH").trimmed().toLower();
 	if (!debug_image_type.isEmpty() || !debug_model.isEmpty()
 		|| !debug_processing_mode.isEmpty() || !debug_interpolation.isEmpty()
+		|| !debug_scene_threshold.isEmpty()
 		|| !debug_language_switch.isEmpty())
 	{
 		QTimer::singleShot(
 			0, this,
 			[this, debug_image_type, debug_model, debug_processing_mode,
-			 debug_interpolation, debug_language_switch]()
+			 debug_interpolation, debug_scene_threshold,
+			 debug_language_switch]()
 			{
 				QComboBox *image_type_combo = findChild<QComboBox *>(
 					QStringLiteral("basicImageTypeCombo"));
@@ -963,6 +971,21 @@ MainWindow::apply_debug_hooks()
 					if (index >= 0)
 					{
 						interpolation_combo->setCurrentIndex(index);
+					}
+				}
+				// 转场阈值（0 = 关闭）：与处理方式独立设置，非法环境值忽略。
+				QDoubleSpinBox *scene_threshold_spin = findChild<QDoubleSpinBox *>(
+					QStringLiteral("sceneThresholdSpin"));
+				if (scene_threshold_spin != nullptr
+					&& !debug_scene_threshold.isEmpty())
+				{
+					bool threshold_ok = false;
+					const double threshold
+						= debug_scene_threshold.toDouble(&threshold_ok);
+					if (threshold_ok)
+					{
+						scene_threshold_spin->setValue(
+							clamp_scene_threshold(threshold));
 					}
 				}
 				if (!debug_language_switch.isEmpty())
@@ -1125,6 +1148,12 @@ MainWindow::apply_debug_hooks()
 						   << " multiplier="
 						   << interpolation_multiplier(
 								  settings.m_interpolation.m_mode)
+						   << "\n";
+					// 转场阈值 token：两位小数（0.00 = 关闭），与测试共用
+					// domain::scene_threshold_dump_value() 的格式。
+					stream << "scene_threshold="
+						   << scene_threshold_dump_value(
+								  settings.m_interpolation.m_scene_threshold)
 						   << "\n";
 					stream << "video_encoding="
 						   << static_cast<int>(settings.m_video_encoding)
@@ -2091,6 +2120,14 @@ MainWindow::collect_settings() const
 				  == VideoProcessingMode::INTERPOLATE)
 			  ? m_video_settings->interpolation()
 			  : InterpolationMode::OFF;
+	// 转场阈值同样只写回插帧模式（0 = 关闭）；是否生效由 domain 的
+	// video_processing_mode() 统一判定，不另造模式状态。
+	settings.m_interpolation.m_scene_threshold
+		= (settings.m_kind == MediaKind::VIDEO
+		   && video_processing_mode(settings)
+				  == VideoProcessingMode::INTERPOLATE)
+			  ? clamp_scene_threshold(m_video_settings->scene_threshold())
+			  : 0.0;
 	return settings;
 }
 

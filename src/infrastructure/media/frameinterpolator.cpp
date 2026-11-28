@@ -13,6 +13,7 @@
 #include <QImageReader>
 #include <QTimer>
 
+#include <algorithm>
 #include <limits>
 #include <numeric>
 #include <utility>
@@ -218,6 +219,43 @@ FrameInterpolator::batched_frame_count(int v_input_frames, int v_multiplier,
 		total += plan.m_keep_frames;
 	}
 	return total;
+}
+
+QList<FrameInterpolator::SceneHoldPair>
+FrameInterpolator::scene_hold_pairs(int v_input_frames, int v_multiplier,
+									const QList<int> &v_scene_cuts)
+{
+	QList<SceneHoldPair> pairs;
+	// 1 帧没有相邻帧对，倍数 1 没有插值帧：都不需要替换。
+	if (v_input_frames <= 1 || v_multiplier <= 1)
+	{
+		return pairs;
+	}
+
+	// 排序去重：调用方可能传入未排序 / 重复 cuts（例如多段视频合并后的
+	// 下标拼接），纯函数自己保证不重复输出替换对。
+	QList<int> cuts = v_scene_cuts;
+	std::sort(cuts.begin(), cuts.end());
+	cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+
+	for (const int cut : cuts)
+	{
+		// 合法 cut：第 cut 帧与第 cut+1 帧之间有切换 ⇒ 0 <= cut <= N-2；
+		// 末帧 cut（cut = N-1）没有后继帧，越界 / 负值同样忽略。
+		if (cut < 0 || cut > v_input_frames - 2)
+		{
+			continue;
+		}
+		const int source = cut * v_multiplier;
+		for (int offset = 1; offset < v_multiplier; ++offset)
+		{
+			SceneHoldPair pair;
+			pair.m_source = source;
+			pair.m_destination = source + offset;
+			pairs.append(pair);
+		}
+	}
+	return pairs;
 }
 
 FrameInterpolator::Result
@@ -779,6 +817,73 @@ FrameInterpolator::run(const QString &v_executable, const Options &v_options)
 							 .arg(written_total);
 		result.m_frames_written = written_total;
 		return result;
+	}
+
+	// ------------------------------------------------------------------
+	// 5) 跨场景保持（可选，转场阈值 > 0 时调用方传入 cuts）：
+	//    全部插帧完成、重命名为 frame%08d.png 之后，把切点后的插值帧替换为
+	//    前一原始帧的拷贝（不增删帧，帧数数学不变）。分批拼接在此之前的
+	//    步骤已完成，因此替换只作用于最终序列。
+	// ------------------------------------------------------------------
+	if (!v_options.m_scene_cuts.isEmpty())
+	{
+		const QList<SceneHoldPair> holds
+			= scene_hold_pairs(input_frame_count, multiplier,
+							   v_options.m_scene_cuts);
+		if (!holds.isEmpty())
+		{
+			// 有效 cut 数 = 替换对 / 每个 cut 的插值帧数（>= 2 时成立）。
+			const int valid_cuts
+				= (multiplier > 1) ? holds.size() / (multiplier - 1) : 0;
+			LOG_INFO(
+				QStringLiteral("Applying scene holds: %1 frame(s) across %2 "
+							   "cut(s)")
+					.arg(holds.size())
+					.arg(valid_cuts));
+			for (const SceneHoldPair &hold : holds)
+			{
+				const QString source_path
+					= QDir(output_dir_path)
+						  .filePath(MediaFrameSequence::frame_file_name(
+							  QStringLiteral("frame"), QStringLiteral("png"),
+							  hold.m_source + 1));
+				const QString target_path
+					= QDir(output_dir_path)
+						  .filePath(MediaFrameSequence::frame_file_name(
+							  QStringLiteral("frame"), QStringLiteral("png"),
+							  hold.m_destination + 1));
+				// 理论不可达（scene_hold_pairs 已按输入帧数生成），防御
+				// expected_frames 被调用方显式改写的非标准布局。
+				if (hold.m_destination < 0
+					|| hold.m_destination >= target_frames)
+				{
+					LOG_WARNING(
+						QStringLiteral("Scene hold destination out of range: "
+									   "%1 (target frames %2)")
+							.arg(hold.m_destination)
+							.arg(target_frames));
+					continue;
+				}
+				if (!QFileInfo(source_path).isFile())
+				{
+					result.m_error = translate("场景保持源帧缺失：%1")
+										 .arg(source_path);
+					result.m_frames_written = frames_merged;
+					return result;
+				}
+				// 覆盖已存在的目标帧：QFile::copy 目标存在会失败，先删后拷；
+				// 删除 / 复制失败都必须报错，不能静默保留跨场景混合帧。
+				if ((QFile::exists(target_path)
+					 && !QFile::remove(target_path))
+					|| !QFile::copy(source_path, target_path))
+				{
+					result.m_error = translate("场景保持帧复制失败：%1 -> %2")
+										 .arg(source_path, target_path);
+					result.m_frames_written = frames_merged;
+					return result;
+				}
+			}
+		}
 	}
 
 	result.m_ok = true;

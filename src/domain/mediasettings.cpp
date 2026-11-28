@@ -2,6 +2,8 @@
 
 #include <QCoreApplication>
 
+#include <cmath>
+
 // ---------------------------------------------------------------------------
 // 枚举 -> 字符串
 // ---------------------------------------------------------------------------
@@ -614,6 +616,40 @@ QString
 interpolation_model_directory()
 {
 	return QStringLiteral("rife-v4.6");
+}
+
+double
+clamp_scene_threshold(double v_threshold)
+{
+	// 非有限值（NaN / ±inf）与负值都视为「关闭」；上界 clamp 到 1.0
+	// （1.0 仍可能命中「全黑↔全白」这类完全切换的帧对）。
+	if (!std::isfinite(v_threshold) || v_threshold <= 0.0)
+	{
+		return 0.0;
+	}
+	if (v_threshold >= 1.0)
+	{
+		return 1.0;
+	}
+	return v_threshold;
+}
+
+bool
+scene_threshold_enabled(const InterpolationSettings &v_settings)
+{
+	// 转场阈值只在插帧模式生效：插帧关闭（倍数 = 1）时恒为 false。
+	// InterpolationSettings 不携带媒体种类，调用方已确认视频模式
+	//（等价于 video_processing_mode(视频设置) == INTERPOLATE）。
+	return interpolation_multiplier(v_settings.m_mode) > 1
+		   && clamp_scene_threshold(v_settings.m_scene_threshold) > 0.0;
+}
+
+QString
+scene_threshold_dump_value(double v_threshold)
+{
+	// 设置 dump 统一两位小数（0.00 表示关闭）；clamp 后格式化避免 dump 出
+	// NaN / inf 等不可读内容。
+	return QString::number(clamp_scene_threshold(v_threshold), 'f', 2);
 }
 
 VideoProcessingMode

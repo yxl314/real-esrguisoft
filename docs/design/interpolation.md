@@ -20,6 +20,9 @@
 - 插帧引擎：`bin/rife/rife-ncnn-vulkan.exe`，模型目录 `bin/rife/rife-v4.6`
   （由 `interpolation_model_directory()` 给出）；插帧模式下引擎未安装时在
   拆帧前即报错。
+- **转场阈值（场景切换检测）**：仅插帧模式生效的可选增强（默认 0 = 关闭）。
+  跨场景不做插值（用前一原始帧替代），避免鬼影 / 混合帧；帧数 / 帧率 / 时长
+  不变。详见 §7。
 
 ## 2. 管线与进度
 
@@ -103,6 +106,9 @@
 7. **失败清理**：分批临时目录位于输出目录内的隐藏子目录
    `.resr-interp-batches/`（与最终产物同卷，重命名不跨卷），函数返回
    （成功 / 失败 / 取消）时递归清理。
+8. **跨场景保持（可选）**：`Options::m_scene_cuts` 非空时，在重命名 / 拼接
+   完成后按 `scene_hold_pairs()` 复制前一原始帧覆盖切点后的插值帧（只替换、
+   不增删帧）。详见 §7.3。
 
 批大小常量：`FrameInterpolator::k_default_batch_frames = 50`。
 
@@ -126,8 +132,62 @@
 - 日志体现处理方式：`Video processing mode: upscale (interpolation off)` /
   `Video processing mode: interpolate (xN, upscale skipped)`。
 
-## 7. 测试与验收
+## 7. 转场阈值（场景切换检测）
 
+插帧在硬切（场景切换）处会用两段无关画面生成混合帧（鬼影）。转场阈值开启
+后，切点处的插值帧不生成，改用**前一原始帧的拷贝**替代——只替换输出帧，
+**不删帧 / 不加帧**，帧数 / 帧率 / 时长完全不变。
+
+### 7.1 配置与生效范围
+
+- 领域字段：`InterpolationSettings::m_scene_threshold`（`double`，0 = 关闭，
+  有效范围 `[0, 1]`）；
+  - `clamp_scene_threshold()`：非有限值 → 0；负值 → 0；> 1 → 1；
+  - `scene_threshold_enabled()`：插帧开启（倍数 > 1）且阈值 > 0；
+  - 设置 dump token：`scene_threshold=` + 两位小数（`0.00` = 关闭）。
+- 仅 `VideoProcessingMode::INTERPOLATE` 生效：超分模式拆帧不传阈值
+  （`FrameDecoder::Options.m_scene_threshold = 0`），零额外开销。
+- UI：视频设置卡「转场阈值」`QDoubleSpinBox`（objectName
+  `sceneThresholdSpin`，0.00–1.00 / 步长 0.05 / 两位小数，默认 0.00），仅
+  插帧模式展示，`reset_to_defaults()` 归零；提示文案说明帧数 / 帧率 / 时长
+  不变。验收钩子 `RESR_UI_SCENE_THRESHOLD=0.35`。
+
+### 7.2 拆帧阶段：检测（`FrameDecoder`）
+
+- `Options::m_scene_threshold > 0` 时，每帧（写出 PNG 之前）用**独立的**
+  sws 上下文缩放为 **32×32 GRAY8** 缩略图；与 RGBA 全尺寸转换上下文分开
+  缓存，检测关闭时完全不创建。
+- 分数：`FrameDecoder::frame_scene_score()` =
+  `mean(|cur - prev|) / 255.0`，范围 `[0, 1]`；首帧没有前帧，不产生分数。
+- `scores[k]` 是第 k 帧与第 k+1 帧（0 基）之间的分数；`score >= threshold`
+  记 cut `k`。`FrameDecoder::scene_cuts_from_scores()` 是纯函数（可单测），
+  `Result::m_scene_cuts` 为升序无重复下标；末帧没有后继帧，不会产生 cut。
+- 日志（阈值开启时，管线层输出）：`Scene cuts detected: N (threshold=0.35)`。
+
+### 7.3 插帧阶段：跨场景保持（`FrameInterpolator`）
+
+- 拆帧结果 `m_scene_cuts` 透传给 `FrameInterpolator::Options::m_scene_cuts`。
+- RIFE 输出布局：原始帧 Fk 位于输出下标 `k×K`（K = 倍数，分批拼接后与整段
+  一次插帧逐帧一致）。对 cut k，输出帧 `k×K+1 .. k×K+K-1`（本应生成的
+  K−1 个插值帧）替换为输出下标 `k×K` 的拷贝。
+- `FrameInterpolator::scene_hold_pairs(input_frames, multiplier, cuts)` 是
+  纯函数：越界 / 重复 cut 忽略（`0 <= k <= N-2`，末帧 cut 无效），倍数 ≤ 1
+  或输入帧数 ≤ 1 返回空；结果按目标下标升序。
+- **执行时机**：全部插帧完成、按 `frame%08d.png` 重命名 / 拼接之后，按 pair
+  复制文件覆盖目标帧；失败（源帧缺失 / 复制失败）返回可读错误，不静默。
+- 日志：`Applying scene holds: M frame(s) across N cut(s)`。
+
+## 8. 测试与验收
+
+- 转场阈值（纯逻辑，不启动引擎）：
+  - `tests/test_interpolation_batching.cpp`：`FrameDecoder::frame_scene_score`
+    边界（空指针 / 全同 / 全反相 / 部分变化）、`scene_cuts_from_scores`
+    边界（空 / 全低 / 等值阈值 / 全高 / 单调 / 阈值关闭或非有限 / NaN 分数）；
+    `scene_hold_pairs` 边界（×2、×4、首帧 cut、末帧 cut 忽略、重复 / 越界 cut、
+    乱序升序、input_frames=1、multiplier≤1、空 cuts）与替换对数量 / 下标不变量；
+  - `tests/test_interpolation.cpp`：`clamp_scene_threshold()` 非有限 / 越界 /
+    区间内、`scene_threshold_enabled()` 与 `video_processing_mode()` 等价性、
+    dump token 两位小数格式、`InterpolationSettings` 默认值（OFF / 0.0）。
 - `tests/test_interpolation.cpp`：
   - 纯逻辑：枚举 / 倍数换算、目标帧数、帧率约分、参数矩阵、Options；
   - **互斥契约**：`video_processing_mode()` 对「视频 × 插帧关闭 / ×2 / ×4」
