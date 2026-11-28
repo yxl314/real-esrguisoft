@@ -6,8 +6,17 @@
 //
 // 视频链路插帧阶段：把「输入 PNG 序列目录」插帧为「输出 PNG 序列目录」，
 // 帧数按倍数增长（2 倍 / 4 倍）。底层调用 rife-ncnn-vulkan：
-//   rife-ncnn-vulkan -i <in_dir> -o <out_dir> -n <multiplier> -f png
+//   rife-ncnn-vulkan -i <in_dir> -o <out_dir> -n <目标总帧数> -f png
 //                    -m <model_dir> [-g N] [-x] -j load:proc:save
+//
+// 引擎语义注意（实测 rife-ncnn-vulkan 2022 版）：
+//   - `-n` 是**目标输出总帧数**（不是倍数！）。省略时默认输出 2×输入帧数，
+//     因此 2 倍可省略 -n，4 倍必须显式传 4×输入帧数；
+//   - `-f` 是输出文件名 pattern（`%08d.png` 风格），传 `png` 时引擎按
+//     `%08d.png` 命名；本类在结束后统一重命名为 FrameDecoder 兼容的
+//     `frame%08d.png`，供 VideoEncoder 直接复用；
+//   - 引擎 stderr 只有 GPU 枚举信息，没有百分比进度：本类用「已写出的
+//     PNG 文件数 / 目标帧数」做进度估算（与 BatchProgressWatcher 同思路）。
 //
 // 设计要点：
 //   - 与 VideoJobWorker 的引擎调用风格一致：阻塞执行 + 进度回调 + 取消轮询；
@@ -28,14 +37,14 @@ class FrameInterpolator
   public:
 	struct Options
 	{
-		QString m_input_dir;		 // 输入 PNG 序列目录（frame00000001.png ...）
-		QString m_output_dir;		 // 输出 PNG 序列目录（必须已存在或可创建）
-		QString m_model_dir;		 // bin/rife/rife-v4.6
-		QString m_thread_count;		 // load:proc:save
+		QString m_input_dir;	// 输入 PNG 序列目录（frame00000001.png ...）
+		QString m_output_dir;	// 输出 PNG 序列目录（必须已存在或可创建）
+		QString m_model_dir;	// bin/rife/rife-v4.6
+		QString m_thread_count; // load:proc:save
 		GPUDevice m_gpu_device = GPUDevice::AUTO;
 		bool m_tta = false;
-		int m_multiplier = 2;		 // 输出帧率倍数 2 / 4
-		int m_expected_frames = 0;	 // 期望输出帧数（0 = 不校验）
+		int m_multiplier = 2;	   // 输出帧率倍数 2 / 4
+		int m_expected_frames = 0; // 期望输出帧数（0 = 按输入帧数×倍数计算）
 	};
 
 	struct Result
@@ -51,14 +60,31 @@ class FrameInterpolator
 	// 取消检查：返回 true 时尽快终止引擎并返回失败（错误文案为「已取消」）
 	void
 	set_cancel_checker(std::function<bool()> v_checker);
+	// 暂停检查：返回 true 时挂起引擎进程（Windows 进程树挂起），恢复后继续；
+	// 与 VideoJobWorker 超分阶段的暂停语义一致（不写回用户设置）。
+	void
+	set_pause_checker(std::function<bool()> v_checker);
 
 	// 阻塞执行；v_executable 为 rife-ncnn-vulkan 绝对路径
 	Result
 	run(const QString &v_executable, const Options &v_options);
 
+	// 插帧后的目标输出帧数 = 输入帧数 × 倍数（引擎 -n 参数即该值）。
+	// 输入帧数非法（<=0）时返回 0；倍数 < 1 时按 1 处理。
+	static int
+	target_frame_count(int v_input_frames, int v_multiplier);
+
+	// 插帧后的帧率有理数换算：num/den × multiplier 并约分（如 1199/50 ×2
+	// → 1199/25）。任一分量为非正或乘后溢出 int 时返回 false，由调用方
+	// 回退到 double 帧率路径。
+	static bool
+	scaled_frame_rate(int v_frame_rate_num, int v_frame_rate_den,
+					  int v_multiplier, int *v_out_num, int *v_out_den);
+
   private:
 	std::function<void(int, int)> m_progress_callback;
 	std::function<bool()> m_cancel_checker;
+	std::function<bool()> m_pause_checker;
 };
 
 #endif // FRAMEINTERPOLATOR_H
