@@ -249,7 +249,10 @@ verify_image(const QString &v_root, const QString &v_output_root,
 }
 
 // ---------------------------------------------------------------------------
-// 视频链路：动画视频模型 2 倍 + 可选插帧，校验分辨率 / 帧率 / 帧数 / 时长
+// 视频链路：超分与插帧互斥。
+//   - 插帧关闭（UPSCALE）：所选模型默认倍数超分，校验分辨率 ×scale；
+//   - 插帧开启（INTERPOLATE）：**不做超分**，分辨率保持原样、帧率 ×N、帧数 ×N。
+// 两种模式都校验帧率 / 帧数 / 时长。
 // ---------------------------------------------------------------------------
 bool
 verify_video(const QString &v_output_root, const QString &v_temp_dir,
@@ -261,18 +264,26 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 	MediaSettings settings;
 	settings.m_kind = MediaKind::VIDEO;
 	settings.m_basic.m_model_type = v_model;
+	settings.m_interpolation.m_mode = v_interpolation;
+
+	// 互斥语义以 domain 契约为准：插帧开启 ⇒ INTERPOLATE（跳过超分）。
+	const bool interpolation_only
+		= video_processing_mode(settings) == VideoProcessingMode::INTERPOLATE;
 	const ModelDescriptor &video_descriptor = model_descriptor(v_model);
 	const int scale = video_descriptor.m_default_scale;
-	if (!parse_scale(scale, settings.m_basic.m_scale_factor))
+	if (!interpolation_only
+		&& !parse_scale(scale, settings.m_basic.m_scale_factor))
 	{
 		std::printf("  ❌ 视频模型 %s 的默认倍数 %d 不受支持\n",
 					qPrintable(model_short_name(v_model)), scale);
 		return false;
 	}
+	// 插帧模式输出分辨率不变（期望倍数 1）；超分模式为模型默认倍数。
+	const int expected_scale = interpolation_only ? 1 : scale;
+
 	settings.m_advanced.m_output_format = OutputFormat::ORIGINAL;
 	settings.m_video_encoding = VideoEncoding::H264;
 	settings.m_video_quality = VideoQuality::BALANCED;
-	settings.m_interpolation.m_mode = v_interpolation;
 
 	ProcessRequest request;
 	request.m_kind = MediaKind::VIDEO;
@@ -283,10 +294,17 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 	request.m_temp_directory = v_temp_dir;
 	QDir().mkpath(request.m_output_path);
 
-	std::printf("\n=== 视频：%s 超分 + 插帧 %s（帧率 ×%d）===\n",
-				qPrintable(model_short_name(v_model)),
-				qPrintable(interpolation_mode_to_string(v_interpolation)),
-				multiplier);
+	if (interpolation_only)
+	{
+		std::printf("\n=== 视频：插帧模式（不做超分）%s，帧率 ×%d ===\n",
+					qPrintable(interpolation_mode_to_string(v_interpolation)),
+					multiplier);
+	}
+	else
+	{
+		std::printf("\n=== 视频：%s 超分 ×%d ===\n",
+					qPrintable(model_short_name(v_model)), scale);
+	}
 	const MediaProbeResult source = MediaProbe::probe(v_video_path);
 	if (!source.m_ok || !source.m_info.m_has_video)
 	{
@@ -337,8 +355,8 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 	const bool fps_ok
 		= src.m_frame_rate > 0.0
 		  && qAbs(dst.m_frame_rate - expected_fps) <= expected_fps * 0.02;
-	const bool dims_ok = dst.m_width == src.m_width * scale
-						 && dst.m_height == src.m_height * scale;
+	const bool dims_ok = dst.m_width == src.m_width * expected_scale
+						 && dst.m_height == src.m_height * expected_scale;
 	const bool duration_ok = qAbs(target.m_info.m_duration_seconds
 								  - source.m_info.m_duration_seconds)
 							 <= source.m_info.m_duration_seconds * 0.05 + 0.2;
@@ -349,10 +367,11 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 				static_cast<long long>(src.m_frame_count),
 				source.m_info.m_duration_seconds);
 	std::printf(
-		"  出：%dx%d  %.3f fps  %lld 帧  %.2fs（期望 %.3f fps / %lld 帧）\n",
+		"  出：%dx%d  %.3f fps  %lld 帧  %.2fs（期望 %dx%d / %.3f fps / %lld 帧）\n",
 		dst.m_width, dst.m_height, dst.m_frame_rate,
 		static_cast<long long>(dst.m_frame_count),
-		target.m_info.m_duration_seconds, expected_fps,
+		target.m_info.m_duration_seconds, src.m_width * expected_scale,
+		src.m_height * expected_scale, expected_fps,
 		static_cast<long long>(expected_frames));
 	std::printf("  %s 分辨率=%s 帧率=%s 帧数=%s 时长=%s，%s，耗时 %.1fs\n",
 				ok ? "✅" : "❌", dims_ok ? "OK" : "BAD", fps_ok ? "OK" : "BAD",
