@@ -382,8 +382,11 @@ LanguageManagerTest::processing_mode_ui_texts_translated()
 			 "未找到包含 resources/i18n/app_en.ts 的项目根目录");
 	QFile file(QDir(root).filePath(QStringLiteral("resources/i18n/app_en.ts")));
 	QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(file.fileName()));
-	const QString content = QString::fromUtf8(file.readAll());
+	QString content = QString::fromUtf8(file.readAll());
 	QVERIFY(!content.isEmpty());
+	// 多行 tr() 源串的断言按 LF 书写：Windows 上 core.autocrlf=true 时工作区
+	// 的 .ts 是 CRLF，统一换行后再匹配，避免行尾风格导致翻译源校验误失败。
+	content.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
 
 	const QStringList sources = {
 		QStringLiteral("处理方式"),
