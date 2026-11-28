@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
 #include <QTimer>
 
 #include <chrono>
@@ -13,7 +14,10 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #else
+#include <cerrno>
+#include <fcntl.h>
 #include <signal.h>
+#include <sys/file.h>
 #include <unistd.h>
 #endif
 
@@ -22,6 +26,20 @@ namespace
 
 // 单行输出缓冲上限：引擎异常输出超长且无换行时避免内存无界增长。
 constexpr qsizetype K_MAX_LINE_BUFFER_SIZE = 1 << 20;
+
+// 跨进程引擎闸门标识（T3）。Local\ 命名空间 = 当前登录会话内可见，足够覆盖
+// worktree 并行开发、GUI 多副本、测试进程互相踩踏的场景；跨会话（多用户 /
+// RDP）的互斥需要 Global\ + 安全描述符，超出本任务范围（见
+// docs/design/engine-serialization.md 的未覆盖风险）。
+#ifdef Q_OS_WIN
+constexpr wchar_t K_CROSS_PROCESS_GATE_WIN_NAME[]
+	= L"Local\\real-esrguisoft-engine-gate-v1";
+constexpr char K_CROSS_PROCESS_GATE_NAME_UTF8[]
+	= "Local\\real-esrguisoft-engine-gate-v1";
+#else
+// POSIX：QTemporaryDir 不可用（进程退出后仍要能发现锁），固定放在系统临时目录。
+constexpr char K_CROSS_PROCESS_GATE_LOCK_FILE[] = "resr-engine-gate.lock";
+#endif
 
 // 单调时钟毫秒数：用于全局串行 gate 的 500ms 冷却计算（不受系统时间调整影响）。
 qint64
@@ -40,6 +58,26 @@ bool ExeRunner::s_gate_active = false;
 qint64 ExeRunner::s_last_engine_finish_ms = 0;
 QList<ExeRunner::PendingStart> ExeRunner::s_pending_starts;
 QMutex ExeRunner::s_gate_mutex;
+
+// 跨进程串行 gate 静态状态（T3，进程级，跨进程生效）：2026-11-28 事故根因是
+// 进程内 gate 对"别的进程也在拉引擎"无效。这里用操作系统级命名互斥（Windows）
+// / 临时目录锁文件（POSIX）把串行范围扩展到整台机器同一用户会话。
+std::atomic<bool> ExeRunner::s_cross_gate_held{ false };
+std::atomic<quint64> ExeRunner::s_cross_acquire_attempts{ 0 };
+std::atomic<quint64> ExeRunner::s_cross_acquire_success{ 0 };
+std::atomic<quint64> ExeRunner::s_cross_contention_count{ 0 };
+std::atomic<quint64> ExeRunner::s_cross_abandoned_count{ 0 };
+std::atomic<quint64> ExeRunner::s_cross_retry_count{ 0 };
+std::atomic<quint64> ExeRunner::s_cross_warning_count{ 0 };
+std::atomic<quint64> ExeRunner::s_cross_total_wait_ms{ 0 };
+std::atomic<quint64> ExeRunner::s_cross_max_wait_ms{ 0 };
+std::atomic<bool> ExeRunner::s_cross_degraded_warned{ false };
+#ifdef Q_OS_WIN
+void *ExeRunner::s_cross_mutex_handle = nullptr;
+unsigned long ExeRunner::s_cross_mutex_owner_thread = 0;
+#else
+int ExeRunner::s_cross_lock_fd = -1;
+#endif
 
 ExeRunner::ExeRunner(QObject *v_parent)
 	: QObject(v_parent), m_process(new QProcess(this))
@@ -89,11 +127,12 @@ ExeRunner::~ExeRunner()
 void
 ExeRunner::start(const QString &v_program, const QStringList &v_arguments)
 {
-	if (m_process->state() != QProcess::NotRunning || m_queued_start.load())
+	if (m_process->state() != QProcess::NotRunning || m_queued_start.load()
+		|| m_cross_wait_active.load())
 	{
 		// 明确拒绝而不是静默忽略：上一个进程尚未真正结束（或仍在全局队列中
-		// 等待启动）时启动新任务，迟到的 finished/错误信号会污染新任务
-		// （一次启动对应一个代次）。
+		// 等待启动 / 正在等待跨进程引擎闸门）时启动新任务，迟到的
+		// finished/错误信号会污染新任务（一次启动对应一个代次）。
 		const QString error_msg
 			= tr("外部程序尚未结束，无法启动新任务（请稍后重试）");
 		LOG_WARNING(error_msg);
@@ -144,6 +183,29 @@ ExeRunner::start_now(const QString &v_program, const QStringList &v_arguments)
 		return;
 	}
 
+	// 跨进程闸门（T3）：先确认没有其他进程正在使用引擎。获取是非阻塞的，
+	// 拿不到就进入异步重试并立即返回调用线程（不阻塞 UI / worker）。
+	// 注意：这里必须在本实例所属线程执行（start() 直接路径就是调用线程，
+	// queued 调度是 queued lambda 所在的目标线程），Windows 互斥量按线程归属，
+	// 否则进程结束时无法 ReleaseMutex（见 exerunner.h 的顺序不变量）。
+	if (!try_acquire_cross_process_gate())
+	{
+		begin_cross_process_wait(v_program, v_arguments);
+		return;
+	}
+
+	// E2E 可观测性：正常（无等待）获取也留一行日志，与 "[cross-gate] released"
+	// 成对出现，便于真实引擎验收时确认每次引擎运行都经过跨进程闸门。
+	LOG_INFO(QStringLiteral("[cross-gate] acquired (gate=%1)")
+				 .arg(cross_process_gate_name()));
+
+	launch_process(v_program, v_arguments);
+}
+
+void
+ExeRunner::launch_process(const QString &v_program,
+						  const QStringList &v_arguments)
+{
 	reset_state();
 	LOG_INFO(QStringLiteral("Starting external process: %1 %2")
 				 .arg(v_program, v_arguments.join(QLatin1Char(' '))));
@@ -157,6 +219,118 @@ ExeRunner::start_now(const QString &v_program, const QStringList &v_arguments)
 	m_process->setChildProcessModifier([]() { ::setpgid(0, 0); });
 #endif
 	m_process->start(v_program, v_arguments, QProcess::ReadOnly);
+}
+
+void
+ExeRunner::begin_cross_process_wait(const QString &v_program,
+									const QStringList &v_arguments)
+{
+	m_cross_wait_active.store(true);
+	m_cross_wait_start_ms.store(monotonic_milliseconds());
+	m_cross_wait_warned.store(false);
+
+	LOG_INFO(QStringLiteral("[cross-gate] another process is using the engine "
+							"(gate=%1); start deferred, retry every %2 ms")
+				 .arg(cross_process_gate_name())
+				 .arg(K_CROSS_PROCESS_RETRY_MS));
+
+	// 对外仍报告 RUNNING（有任务在等待执行），由服务层状态机继续显示
+	// "处理中"；真正启动时 launch_process() 会再次发出 RUNNING 状态。
+	m_state = ProcessState::RUNNING;
+	emit state_changed(m_state);
+
+	QCoreApplication *app = QCoreApplication::instance();
+	if (app == nullptr)
+	{
+		abort_cross_process_start(
+			tr("引擎启动失败：另一个进程正在使用引擎，且当前没有事件循环"
+			   "可延迟重试"));
+		return;
+	}
+	QTimer::singleShot(K_CROSS_PROCESS_RETRY_MS, this,
+					   [this, v_program, v_arguments]()
+					   { retry_cross_process_start(v_program, v_arguments); });
+}
+
+void
+ExeRunner::retry_cross_process_start(const QString &v_program,
+									 const QStringList &v_arguments)
+{
+	if (!m_cross_wait_active.load())
+	{
+		// stop()/析构已取消等待：gate 已由取消方归还，这里不碰任何锁。
+		return;
+	}
+
+	if (!try_acquire_cross_process_gate())
+	{
+		++s_cross_retry_count;
+		const qint64 waited_ms
+			= monotonic_milliseconds() - m_cross_wait_start_ms.load();
+		if (waited_ms >= K_CROSS_PROCESS_WARN_MS
+			&& !m_cross_wait_warned.exchange(true))
+		{
+			++s_cross_warning_count;
+			// 并发自检（T3）：超过 2s 仍拿不到锁，说明另一个进程（GUI 副本 /
+			// 其他 worktree 的测试进程）确实在长时间占用 GPU 引擎；如果这是
+			// 预期外的情况，很可能是对方挂死，需要结合 nvlddmkm 153 计数排查。
+			LOG_WARNING(
+				QStringLiteral("[cross-gate] still waiting for another process "
+							   "to release the engine gate after %1 ms "
+							   "(another process is using the GPU engine; "
+							   "check it is not hung)")
+					.arg(waited_ms));
+		}
+
+		QCoreApplication *app = QCoreApplication::instance();
+		if (app == nullptr)
+		{
+			abort_cross_process_start(
+				tr("引擎启动失败：另一个进程正在使用引擎，且当前没有事件循环"
+				   "可延迟重试"));
+			return;
+		}
+		QTimer::singleShot(
+			K_CROSS_PROCESS_RETRY_MS, this, [this, v_program, v_arguments]()
+			{ retry_cross_process_start(v_program, v_arguments); });
+		return;
+	}
+
+	// 拿到跨进程锁：退出等待状态并补记等待诊断，然后立即启动（本线程内完成）。
+	m_cross_wait_active.store(false);
+	const qint64 waited_ms
+		= monotonic_milliseconds() - m_cross_wait_start_ms.load();
+	record_cross_process_wait_finished(waited_ms);
+	LOG_INFO(QStringLiteral("[cross-gate] acquired after waiting %1 ms; "
+							"starting engine")
+				 .arg(waited_ms));
+
+	if (m_process->state() != QProcess::NotRunning)
+	{
+		// 防御：等待期间 QProcess 不应在运行（进程内 gate 一直由本实例持有）。
+		LOG_ERROR("Cross-process gate acquired but QProcess is still running");
+		release_engine_gate();
+		abort_cross_process_start(
+			tr("外部程序尚未结束，无法启动新任务（请稍后重试）"));
+		return;
+	}
+	launch_process(v_program, v_arguments);
+}
+
+void
+ExeRunner::abort_cross_process_start(const QString &v_error_message)
+{
+	// 只归还已获取的层：进程内 gate 一定已持有（进入等待的前提），跨进程锁
+	// 此时尚未获取，release_engine_gate() 内部的 release_global_gate() 对
+	// 未持有的跨进程锁是幂等空操作。
+	m_cross_wait_active.store(false);
+	release_engine_gate();
+	LOG_ERROR(v_error_message);
+	m_state = ProcessState::FAILED;
+	emit start_failed(v_error_message);
+	emit state_changed(m_state);
+	m_failures.append(v_error_message);
+	emit_finished_once(false, -1, m_failures);
 }
 
 bool
@@ -304,6 +478,11 @@ ExeRunner::release_global_gate()
 {
 	{
 		const QMutexLocker locker(&s_gate_mutex);
+		// 释放顺序不变量：与获取顺序相反——先归还跨进程锁，再放开进程内
+		// gate；两步在同一次持锁内完成，其他实例不会观察到"半释放"状态。
+		// release_cross_process_gate() 对未持有的锁是幂等空操作（跨进程
+		// 等待被取消时只归还进程内 gate，不误释放别层锁）。
+		release_cross_process_gate();
 		s_gate_active = false;
 		s_last_engine_finish_ms = monotonic_milliseconds();
 	}
@@ -334,6 +513,212 @@ ExeRunner::remove_pending_engine(ExeRunner *v_runner)
 			s_pending_starts.removeAt(index);
 		}
 	}
+}
+
+// ---------------------------------------------------------------------------
+// 跨进程引擎闸门（T3）：Windows 命名互斥量 / POSIX 临时目录锁文件。
+//
+// 获取一律非阻塞（WaitForSingleObject(0) / flock(LOCK_NB)）：拿不到立即返回
+// false，由调用方进入异步重试。锁顺序不变量见 exerunner.h 私有方法注释：
+// 进程内 gate -> 跨进程锁，且跨进程获取永不阻塞，因此不存在锁顺序死锁。
+// ---------------------------------------------------------------------------
+bool
+ExeRunner::try_acquire_cross_process_gate()
+{
+	if (s_cross_gate_held.load())
+	{
+		// 进程内 gate 保证同一时刻只有一个实例申请跨进程锁；走到这里说明状态
+		// 机被破坏。记录 ERROR 并按"已持有"处理：重复 WaitForSingleObject 会让
+		// 互斥量递归计数失衡，比提前返回更危险。
+		LOG_ERROR("Cross-process engine gate is already held by this process; "
+				  "engine gate state machine is broken");
+		return true;
+	}
+
+	++s_cross_acquire_attempts;
+#ifdef Q_OS_WIN
+	if (s_cross_mutex_handle == nullptr)
+	{
+		s_cross_mutex_handle
+			= ::CreateMutexW(nullptr, FALSE, K_CROSS_PROCESS_GATE_WIN_NAME);
+	}
+	if (s_cross_mutex_handle == nullptr)
+	{
+		// 锁设施故障（极少见：命名对象创建失败）：降级为仅进程内串行。
+		log_cross_process_gate_degraded_once();
+		return true;
+	}
+
+	const DWORD wait_result
+		= ::WaitForSingleObject(static_cast<HANDLE>(s_cross_mutex_handle), 0);
+	if (wait_result == WAIT_OBJECT_0 || wait_result == WAIT_ABANDONED)
+	{
+		if (wait_result == WAIT_ABANDONED)
+		{
+			++s_cross_abandoned_count;
+			// WAIT_ABANDONED = 上一个持锁进程在引擎运行期间退出/崩溃，互斥量
+			// 所有权已归本进程，可以安全接管；对方引擎子进程通常已被 Job
+			// Object 清理，但日志里必须留下痕迹便于事故复盘。
+			LOG_WARNING("[cross-gate] previous engine process died while "
+						"holding the cross-process gate (abandoned mutex); "
+						"taking over");
+		}
+		s_cross_gate_held.store(true);
+		s_cross_mutex_owner_thread = ::GetCurrentThreadId();
+		++s_cross_acquire_success;
+		return true;
+	}
+	if (wait_result == WAIT_TIMEOUT)
+	{
+		++s_cross_contention_count;
+		return false;
+	}
+
+	// 其他错误（WAIT_FAILED 等）：锁设施故障，fail-open 降级而不是死锁。
+	LOG_ERROR(QStringLiteral("[cross-gate] WaitForSingleObject failed: %1")
+				  .arg(::GetLastError()));
+	log_cross_process_gate_degraded_once();
+	return true;
+#else
+	if (s_cross_lock_fd < 0)
+	{
+		const QString lock_path = cross_process_gate_name();
+		s_cross_lock_fd = ::open(lock_path.toLocal8Bit().constData(),
+								 O_RDWR | O_CREAT, 0600);
+	}
+	if (s_cross_lock_fd < 0)
+	{
+		log_cross_process_gate_degraded_once();
+		return true;
+	}
+
+	if (::flock(s_cross_lock_fd, LOCK_EX | LOCK_NB) == 0)
+	{
+		s_cross_gate_held.store(true);
+		++s_cross_acquire_success;
+		return true;
+	}
+	if (errno == EWOULDBLOCK || errno == EAGAIN)
+	{
+		++s_cross_contention_count;
+		return false;
+	}
+
+	LOG_ERROR(QStringLiteral("[cross-gate] flock failed: errno=%1").arg(errno));
+	log_cross_process_gate_degraded_once();
+	return true;
+#endif
+}
+
+void
+ExeRunner::release_cross_process_gate()
+{
+	if (!s_cross_gate_held.load())
+	{
+		return;
+	}
+#ifdef Q_OS_WIN
+	// 线程归属不变量（Windows 互斥量只能由获取线程 ReleaseMutex）：检测到
+	// 跨线程释放时保留锁而不是"假装释放"——安全不变量（跨进程最多一个引擎）
+	// 优先于可用性；进程退出后系统会把互斥量转为 WAIT_ABANDONED，下一个进程
+	// 可接管并留下 WARNING。
+	if (::GetCurrentThreadId() != s_cross_mutex_owner_thread)
+	{
+		LOG_ERROR("Cross-process engine gate released from a different thread; "
+				  "retaining the gate to preserve the cross-process "
+				  "serial-engine invariant");
+		return;
+	}
+	if (!::ReleaseMutex(static_cast<HANDLE>(s_cross_mutex_handle)))
+	{
+		LOG_ERROR(QStringLiteral("[cross-gate] ReleaseMutex failed: %1")
+					  .arg(::GetLastError()));
+		return;
+	}
+	LOG_INFO("[cross-gate] released");
+#else
+	if (::flock(s_cross_lock_fd, LOCK_UN) != 0)
+	{
+		LOG_ERROR(QStringLiteral("[cross-gate] flock unlock failed: errno=%1")
+					  .arg(errno));
+		return;
+	}
+#endif
+	s_cross_gate_held.store(false);
+}
+
+void
+ExeRunner::record_cross_process_wait_finished(qint64 v_wait_ms)
+{
+	const quint64 wait_ms = v_wait_ms > 0 ? static_cast<quint64>(v_wait_ms) : 0;
+	s_cross_total_wait_ms.fetch_add(wait_ms);
+	quint64 current_max = s_cross_max_wait_ms.load();
+	while (wait_ms > current_max
+		   && !s_cross_max_wait_ms.compare_exchange_weak(current_max, wait_ms))
+	{
+	}
+}
+
+void
+ExeRunner::log_cross_process_gate_degraded_once()
+{
+	if (s_cross_degraded_warned.exchange(true))
+	{
+		return;
+	}
+	// 失败降级（fail-open）：锁设施本身不可用（创建命名对象/打开锁文件失败）
+	// 时退回既有进程内串行保护，并在日志中明确告警；绝不能因为锁设施问题让
+	// 引擎永远无法启动。
+	LOG_WARNING(QStringLiteral("[cross-gate] cannot create/acquire the "
+							   "cross-process engine gate (%1); falling back "
+							   "to in-process serialization only")
+					.arg(cross_process_gate_name()));
+}
+
+ExeRunner::CrossProcessGateDiagnostics
+ExeRunner::cross_process_gate_diagnostics()
+{
+	CrossProcessGateDiagnostics diagnostics;
+	diagnostics.m_acquire_attempts = s_cross_acquire_attempts.load();
+	diagnostics.m_acquire_success = s_cross_acquire_success.load();
+	diagnostics.m_contention = s_cross_contention_count.load();
+	diagnostics.m_abandoned = s_cross_abandoned_count.load();
+	diagnostics.m_retries = s_cross_retry_count.load();
+	diagnostics.m_warnings = s_cross_warning_count.load();
+	diagnostics.m_total_wait_ms = s_cross_total_wait_ms.load();
+	diagnostics.m_max_wait_ms = s_cross_max_wait_ms.load();
+	diagnostics.m_held = s_cross_gate_held.load();
+	return diagnostics;
+}
+
+void
+ExeRunner::reset_cross_process_gate_diagnostics()
+{
+	s_cross_acquire_attempts.store(0);
+	s_cross_acquire_success.store(0);
+	s_cross_contention_count.store(0);
+	s_cross_abandoned_count.store(0);
+	s_cross_retry_count.store(0);
+	s_cross_warning_count.store(0);
+	s_cross_total_wait_ms.store(0);
+	s_cross_max_wait_ms.store(0);
+}
+
+QString
+ExeRunner::cross_process_gate_name()
+{
+#ifdef Q_OS_WIN
+	return QString::fromLatin1(K_CROSS_PROCESS_GATE_NAME_UTF8);
+#else
+	return QDir::tempPath() + QLatin1Char('/')
+		   + QLatin1String(K_CROSS_PROCESS_GATE_LOCK_FILE);
+#endif
+}
+
+bool
+ExeRunner::cross_process_gate_held()
+{
+	return s_cross_gate_held.load();
 }
 
 void
@@ -404,6 +789,24 @@ ExeRunner::stop()
 		// 随后被析构，Qt 会丢弃该 metacall，gate 将永久为 true（task-38 P1）。
 		// 取消方必须在这里归还 gate；原子 exchange 保证与迟到的 queued
 		// lambda 不会重复释放。
+		release_engine_gate();
+		reset_state();
+		m_state = ProcessState::IDLE;
+		emit state_changed(m_state);
+		emit progress_changed(0);
+		emit stopped();
+		return;
+	}
+
+	if (m_cross_wait_active.load())
+	{
+		// 进程内 gate 已拿到、正在异步等待其他进程释放跨进程引擎闸门：
+		// 取消等待并归还进程内 gate（跨进程锁尚未获取，release_global_gate
+		// 对它是幂等空操作），保证"停止后不会再启动引擎"语义不回退。
+		// 迟到的重试定时器回调会因 m_cross_wait_active=false 直接返回。
+		LOG_INFO("Cancelling external process start waiting for the "
+				 "cross-process engine gate");
+		m_cross_wait_active.store(false);
 		release_engine_gate();
 		reset_state();
 		m_state = ProcessState::IDLE;
@@ -534,7 +937,10 @@ ExeRunner::state() const
 bool
 ExeRunner::is_running() const
 {
-	return m_queued_start.load() || m_process->state() != QProcess::NotRunning;
+	// 等待跨进程闸门 / 排队等待进程内 gate 都算"有任务在执行"，避免调用方
+	// 在异步等待阶段误判为已结束。
+	return m_queued_start.load() || m_cross_wait_active.load()
+		   || m_process->state() != QProcess::NotRunning;
 }
 
 int
@@ -688,7 +1094,7 @@ ExeRunner::on_process_finished(int v_exit_code,
 	close_suspended_handles();
 	close_job();
 #endif
-	// 进程已结束：释放全局 gate，并允许排队请求在冷却后启动。
+	// 进程已结束：释放全局 gate（含跨进程锁），并允许排队请求在冷却后启动。
 	release_engine_gate();
 
 	if (m_stopping)
