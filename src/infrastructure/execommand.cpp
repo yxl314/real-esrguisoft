@@ -15,7 +15,10 @@ constexpr int K_BIN_SEARCH_MAX_DEPTH = 10;
 
 // 引擎在 bin 目录下的相对布局
 const QString K_REALESRGAN_DIR = QStringLiteral("realesrgan");
-const QString K_REALESRGAN_EXE = QStringLiteral("realesrgan-ncnn-vulkan.exe");
+// 可执行文件名按平台区分（Windows 带 .exe；Linux 无后缀），见
+// mediasettings.h::engine_executable_name()
+const QString K_REALESRGAN_EXE
+	= engine_executable_name(EngineFamily::REAL_ESRGAN);
 const QString K_MODELS_DIR = QStringLiteral("models");
 
 // 与 Python core.NormalizePath 一致：去掉成对引号
