@@ -33,7 +33,9 @@
 namespace
 {
 
+#ifdef Q_OS_WIN
 /// 列出目录下已有的崩溃日志（绝对路径），用于区分本次测试新产生的文件。
+/// 仅 Windows 端到端崩溃用例使用；Linux 下不定义，避免 -Wunused-function。
 QSet<QString>
 crash_log_files(const QString &v_directory)
 {
@@ -47,6 +49,7 @@ crash_log_files(const QString &v_directory)
 	}
 	return result;
 }
+#endif // Q_OS_WIN
 
 } // namespace
 
