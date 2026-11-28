@@ -94,11 +94,12 @@ upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
 				  const QString &v_thread_count, const QString &v_models_dir,
 				  bool v_safe_retry);
 
-// RIFE 插帧参数：-i/-o/-n <倍数>/-m <模型目录>/-g/-j/-x/-f png。
-// v_multiplier 为输出帧率倍数（2 / 4）；输出固定为 PNG 序列。
+// RIFE 插帧参数：-i/-o/-n <目标帧数>/-m <模型目录>/-g/-j/-x/-f png。
+// v_target_frame_count 为**目标输出帧数**（= 输入帧数 × 帧率倍数；实测 rife 的
+// -n 是绝对目标帧数而不是倍数）；输出固定为 PNG 序列。
 QStringList
 interpolate_arguments(const QString &v_input_path, const QString &v_output_path,
-					  int v_multiplier, GPUDevice v_gpu_device, bool v_tta,
+					  int v_target_frame_count, GPUDevice v_gpu_device, bool v_tta,
 					  const QString &v_thread_count,
 					  const QString &v_model_dir, bool v_safe_retry);
 

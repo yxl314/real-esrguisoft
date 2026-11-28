@@ -532,15 +532,15 @@ upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
 
 QStringList
 interpolate_arguments(const QString &v_input_path, const QString &v_output_path,
-					  int v_multiplier, GPUDevice v_gpu_device, bool v_tta,
+					  int v_target_frame_count, GPUDevice v_gpu_device, bool v_tta,
 					  const QString &v_thread_count,
 					  const QString &v_model_dir, bool v_safe_retry)
 {
 	QStringList args;
 	args << QStringLiteral("-i") << normalize_path(v_input_path);
 	args << QStringLiteral("-o") << normalize_path(v_output_path);
-	// rife 的 -n 是目标帧数倍数（2 / 4）
-	args << QStringLiteral("-n") << QString::number(v_multiplier);
+	// rife 的 -n 是目标输出帧数（不是倍数）：输入 N 帧、2 倍 → 传 2N
+	args << QStringLiteral("-n") << QString::number(v_target_frame_count);
 	args << QStringLiteral("-f") << QStringLiteral("png");
 	append_gpu_device(args, v_gpu_device);
 	if (v_tta)
