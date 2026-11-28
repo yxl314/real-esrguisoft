@@ -100,6 +100,18 @@ add_test(NAME resr_exerunner_gate_tests COMMAND resr_exerunner_gate_tests)
 set_tests_properties(resr_exerunner_gate_tests PROPERTIES TIMEOUT 120 LABELS unit)
 
 # ---------------------------------------------------------------------------
+# 崩溃防护与诊断（T4）：第三方注入模块检测、崩溃诊断信息的纯函数逻辑
+#   不加载真实注入 DLL、不启动 GUI（纪律见 docs/design/agent-verification-rules.md）
+# ---------------------------------------------------------------------------
+add_executable(resr_crash_diagnostics_tests
+    test_crash_diagnostics.cpp
+)
+target_link_libraries(resr_crash_diagnostics_tests PRIVATE resr_core Qt6::Test)
+target_link_libraries(resr_crash_diagnostics_tests PRIVATE resr_warnings)
+add_test(NAME resr_crash_diagnostics_tests COMMAND resr_crash_diagnostics_tests)
+set_tests_properties(resr_crash_diagnostics_tests PROPERTIES TIMEOUT 120 LABELS unit)
+
+# ---------------------------------------------------------------------------
 # 界面语言基础设施（LanguageManager 纯函数 / QSettings 持久化 / .qm 缺失回退）
 #   不依赖 resources.qrc：测试目标无英文翻译资源，正好覆盖回退中文路径。
 # ---------------------------------------------------------------------------
