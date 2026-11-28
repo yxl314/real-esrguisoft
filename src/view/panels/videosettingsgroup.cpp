@@ -624,7 +624,7 @@ VideoSettingsGroup::update_tooltips()
 		"不可用条目已禁用，悬停可查看缺失的模型文件。"));
 	m_scene_threshold_spin->setToolTip(VideoSettingsGroup::tr(
 		"转场阈值（场景切换检测）：0.00 = 关闭（默认）。\n"
-		"推荐 0.30～0.40；值越大命中越少。\n"
+		"推荐 0.20～0.35（≈ video2x scene-thresh 20%～35%）；值越大命中越少。\n"
 		"相邻帧差异超过阈值的切换处不生成插值帧（用前一原始帧替代），"
 		"避免鬼影 / 混合帧；帧数 / 帧率 / 时长不变。"));
 }
