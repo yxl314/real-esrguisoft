@@ -76,7 +76,7 @@ Original keeps the input container (GIF input is written as mp4); incompatible c
     <name>AppController</name>
     <message>
         <location filename="../../src/controller/appcontroller.cpp" line="130"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="627"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="644"/>
         <source>更换输入</source>
         <translation>Change input</translation>
     </message>
@@ -94,36 +94,36 @@ Original keeps the input container (GIF input is written as mp4); incompatible c
         <location filename="../../src/controller/appcontroller.cpp" line="159"/>
         <location filename="../../src/controller/appcontroller.cpp" line="260"/>
         <location filename="../../src/controller/appcontroller.cpp" line="289"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="524"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="571"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="644"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="541"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="588"/>
         <location filename="../../src/controller/appcontroller.cpp" line="661"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="670"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="713"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="754"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="974"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="678"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="687"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="730"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="771"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="993"/>
         <source>提示</source>
         <translation>Notice</translation>
     </message>
     <message>
         <location filename="../../src/controller/appcontroller.cpp" line="160"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="907"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="924"/>
         <source>所选文件不是当前模式支持的%1文件，请重新选择</source>
         <translation>The selected file is not a supported %1 file for the current mode. Please select again.</translation>
     </message>
     <message>
         <location filename="../../src/controller/appcontroller.cpp" line="163"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="663"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="672"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="864"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="680"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="689"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="881"/>
         <source>视频</source>
         <translation>Video</translation>
     </message>
     <message>
         <location filename="../../src/controller/appcontroller.cpp" line="164"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="664"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="673"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="864"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="681"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="690"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="881"/>
         <source>图片</source>
         <translation>Image</translation>
     </message>
@@ -136,7 +136,7 @@ Original keeps the input container (GIF input is written as mp4); incompatible c
         <location filename="../../src/controller/appcontroller.cpp" line="203"/>
         <location filename="../../src/controller/appcontroller.cpp" line="218"/>
         <location filename="../../src/controller/appcontroller.cpp" line="332"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1738"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1797"/>
         <source>待处理</source>
         <translation>Pending</translation>
     </message>
@@ -155,8 +155,8 @@ Original keeps the input container (GIF input is written as mp4); incompatible c
         <location filename="../../src/controller/appcontroller.cpp" line="270"/>
         <location filename="../../src/controller/appcontroller.cpp" line="296"/>
         <location filename="../../src/controller/appcontroller.cpp" line="383"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="535"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="1011"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="552"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="1030"/>
         <source>错误</source>
         <translation>Error</translation>
     </message>
@@ -266,147 +266,147 @@ Select the realesrgan-ncnn-vulkan.exe executable, or a bin folder containing rea
         <translation>; %1 unavailable: %2</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="493"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="510"/>
         <source>；可用引擎：%1</source>
         <translation>; available engines: %1</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="502"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="519"/>
         <source>；插帧不可用：%1</source>
         <translation>; interpolation unavailable: %1</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="920"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="937"/>
         <source>未找到引擎目录，请检查 bin 目录，或在设置页手动指定引擎路径</source>
         <translation>Engine folder not found. Check the bin folder, or set the engine path manually on the Settings page.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="933"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="952"/>
         <source>已选择「处理方式：插帧」（帧率 ×%1），但插帧不可用：%2。
 请安装 RIFE 插帧引擎，或把处理方式改为「超分」</source>
         <translation>Processing mode &quot;Interpolation&quot; is selected (frame rate ×%1), but interpolation is unavailable: %2.
 Install the RIFE interpolation engine, or change the processing mode to &quot;Upscaling&quot;.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="956"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="975"/>
         <source>所选模型 %1 不可用：%2。
 请检查 bin 目录，或在「基本设置」中选择权重齐全的模型 / 倍数</source>
         <translation>Selected model %1 is unavailable: %2.
 Check the bin folder, or choose a model / scale with complete weights in Basic Settings</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="525"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="542"/>
         <source>已有任务在运行（或正在停止），请稍候再开始</source>
         <translation>A task is already running (or stopping). Please try again later.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="572"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="589"/>
         <source>已有任务在运行，请稍候再开始</source>
         <translation>A task is already running. Please try again later.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="645"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="662"/>
         <source>当前是单文件模式，无法直接使用目录输入。请切换到批量处理，或拖入单个文件</source>
         <translation>Single file mode cannot accept a folder. Switch to batch processing or drop a single file.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="662"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="679"/>
         <source>当前是批量模式，请拖入包含%1文件的目录</source>
         <translation>Batch mode: drop a folder containing %1 files.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="671"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="688"/>
         <source>拖入的文件不是当前模式支持的%1文件</source>
         <translation>The dropped file is not a supported %1 file for the current mode.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="686"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="730"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="703"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="747"/>
         <source>切换处理模式</source>
         <translation>Switch process mode</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="714"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="755"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="731"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="772"/>
         <source>已清除与当前模式不匹配的输入，请重新选择%1</source>
         <translation>Cleared the input incompatible with the current mode. Please select %1 again.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="715"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="756"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="732"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="773"/>
         <source>输入目录</source>
         <translation>input folder</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="715"/>
-        <location filename="../../src/controller/appcontroller.cpp" line="756"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="732"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="773"/>
         <source>输入文件</source>
         <translation>input file</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="788"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="805"/>
         <source>退出确认</source>
         <translation>Confirm exit</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="789"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="806"/>
         <source>当前有处理任务正在运行。
 退出将停止该任务并清理临时文件，确定退出吗？</source>
         <translation>A task is currently running.
 Exiting will stop it and clean up temporary files. Exit anyway?</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="867"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="884"/>
         <source>请先选择输入文件或目录</source>
         <translation>Select an input file or folder first.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="876"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="893"/>
         <source>批量模式需要选择输入目录，当前输入不是目录，请重新选择</source>
         <translation>Batch mode requires an input folder, but the current input is not a folder. Please select again.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="884"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="901"/>
         <source>输入目录中没有可处理的%1文件，请重新选择目录</source>
         <translation>No processable %1 files in the input folder. Please select another folder.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="892"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="909"/>
         <source>批量模式的输出路径必须是目录（当前指向文件），请重新设置输出目录</source>
         <translation>Batch mode output must be a folder (the current path points to a file). Please set the output folder again.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="901"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="918"/>
         <source>单文件模式需要选择输入文件，当前输入不是文件，请重新选择</source>
         <translation>Single file mode requires an input file, but the current input is not a file. Please select again.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="975"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="994"/>
         <source>处理中无法%1，请先停止处理</source>
         <translation>Cannot %1 while processing. Stop the task first.</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="1007"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="1026"/>
         <source>完成</source>
         <translation>Completed</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="1114"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="1133"/>
         <source>所有文件 (*.*)</source>
         <translation>All files (*.*)</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="1116"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="1135"/>
         <source>视频文件</source>
         <translation>Video files</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="1117"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="1136"/>
         <source>图片文件</source>
         <translation>Image files</translation>
     </message>
     <message>
-        <location filename="../../src/controller/appcontroller.cpp" line="1118"/>
+        <location filename="../../src/controller/appcontroller.cpp" line="1137"/>
         <source>%1 (%2);;所有文件 (*.*)</source>
         <translation>%1 (%2);;All files (*.*)</translation>
     </message>
@@ -504,14 +504,14 @@ Exiting will stop it and clean up temporary files. Exit anyway?</translation>
     <name>EngineCatalog</name>
     <message>
         <location filename="../../src/infrastructure/enginecatalog.cpp" line="62"/>
-        <location filename="../../src/infrastructure/enginecatalog.cpp" line="121"/>
-        <location filename="../../src/infrastructure/enginecatalog.cpp" line="164"/>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="122"/>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="185"/>
         <source>引擎目录未找到</source>
         <translation>Engine directory not found</translation>
     </message>
     <message>
         <location filename="../../src/infrastructure/enginecatalog.cpp" line="70"/>
-        <location filename="../../src/infrastructure/enginecatalog.cpp" line="175"/>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="196"/>
         <source>引擎未安装：找不到 %1</source>
         <translation>Engine not installed: %1 not found</translation>
     </message>
@@ -526,22 +526,22 @@ Exiting will stop it and clean up temporary files. Exit anyway?</translation>
         <translation>Model weight file missing: %1</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/enginecatalog.cpp" line="127"/>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="128"/>
         <source>RIFE 插帧引擎未安装：找不到 %1</source>
         <translation>RIFE interpolation engine not installed: %1 not found</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/enginecatalog.cpp" line="137"/>
-        <source>RIFE 模型目录缺失：%1</source>
-        <translation>RIFE model directory missing: %1</translation>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="141"/>
+        <source>RIFE 模型目录缺失（%1）：%2</source>
+        <translation>RIFE model directory missing (%1): %2</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/enginecatalog.cpp" line="146"/>
-        <source>RIFE 模型权重文件缺失：%1</source>
-        <translation>RIFE model weight file missing: %1</translation>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="153"/>
+        <source>RIFE 模型权重文件缺失（%1）：%2</source>
+        <translation>RIFE model weight file missing (%1): %2</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/enginecatalog.cpp" line="190"/>
+        <location filename="../../src/infrastructure/enginecatalog.cpp" line="211"/>
         <source>引擎未关联任何模型：%1</source>
         <translation>Engine has no associated models: %1</translation>
     </message>
@@ -588,112 +588,127 @@ Exiting will stop it and clean up temporary files. Exit anyway?</translation>
 <context>
     <name>FrameDecoder</name>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="42"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="44"/>
         <source>解码得到的帧尺寸非法：%1x%2</source>
         <translation>Invalid decoded frame size: %1x%2</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="73"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="75"/>
         <source>无法创建像素格式转换上下文（%1x%2）</source>
         <translation>Failed to create pixel format conversion context (%1x%2)</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="93"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="95"/>
         <source>无法分配帧图像内存（%1x%2）</source>
         <translation>Failed to allocate frame image memory (%1x%2)</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="110"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="112"/>
         <source>像素格式转换失败</source>
         <translation>Pixel format conversion failed</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="166"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="149"/>
+        <source>场景检测缩略图帧尺寸非法：%1x%2</source>
+        <translation>Invalid scene-detection thumbnail frame size: %1x%2</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="170"/>
+        <source>无法创建场景检测缩略图转换上下文（%1x%2）</source>
+        <translation>Failed to create scene-detection thumbnail conversion context (%1x%2)</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="190"/>
+        <source>场景检测缩略图转换失败</source>
+        <translation>Scene-detection thumbnail conversion failed</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="286"/>
         <source>拆帧失败：输入路径或帧输出目录为空</source>
         <translation>Frame extraction failed: input path or frame output folder is empty</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="174"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="294"/>
         <source>拆帧失败：输入视频不存在 %1</source>
         <translation>Frame extraction failed: input video not found: %1</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="192"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="312"/>
         <source>拆帧失败：文件中没有视频流 %1</source>
         <translation>Frame extraction failed: no video stream in file %1</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="217"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="337"/>
         <source>拆帧失败：无法打开输入视频 %1（%2）</source>
         <translation>Frame extraction failed: cannot open input video %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="230"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="350"/>
         <source>拆帧失败：无法读取流信息</source>
         <translation>Frame extraction failed: cannot read stream info</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="243"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="363"/>
         <source>拆帧失败：找不到可解码的视频流</source>
         <translation>Frame extraction failed: no decodable video stream</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="254"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="374"/>
         <source>拆帧失败：当前 FFmpeg 构建缺少 %1 解码器</source>
         <translation>Frame extraction failed: this FFmpeg build lacks the %1 decoder</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="266"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="386"/>
         <source>无法分配解码器上下文</source>
         <translation>Failed to allocate decoder context</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="276"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="396"/>
         <source>无法初始化解码参数</source>
         <translation>Failed to initialize decoder parameters</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="289"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="409"/>
         <source>无法打开解码器</source>
         <translation>Failed to open decoder</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="300"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="420"/>
         <source>拆帧失败：无法创建帧输出目录 %1</source>
         <translation>Frame extraction failed: cannot create frame output folder %1</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="315"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="435"/>
         <source>无法分配帧 / 包对象</source>
         <translation>Failed to allocate frame/packet objects</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="343"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="495"/>
         <source>拆帧失败：无法写入帧文件 %1</source>
         <translation>Frame extraction failed: cannot write frame file %1</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="420"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="572"/>
         <source>拆帧失败：读取视频包失败</source>
         <translation>Frame extraction failed: failed to read video packet</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="460"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="612"/>
         <source>拆帧失败：解码器拒绝数据包</source>
         <translation>Frame extraction failed: decoder rejected the packet</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="374"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="526"/>
         <source>拆帧失败：解码视频帧失败</source>
         <translation>Frame extraction failed: failed to decode video frame</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="387"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="539"/>
         <source>拆帧已取消</source>
         <translation>Frame extraction cancelled</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="499"/>
+        <location filename="../../src/infrastructure/media/framedecoder.cpp" line="651"/>
         <source>拆帧失败：冲刷解码器失败</source>
         <translation>Frame extraction failed: failed to flush decoder</translation>
     </message>
@@ -872,224 +887,224 @@ Exiting will stop it and clean up temporary files. Exit anyway?</translation>
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="83"/>
+        <location filename="../../src/view/mainwindow.cpp" line="84"/>
         <source>未知</source>
         <translation>Unknown</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="93"/>
-        <location filename="../../src/view/mainwindow.cpp" line="683"/>
-        <location filename="../../src/view/mainwindow.cpp" line="703"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1625"/>
+        <location filename="../../src/view/mainwindow.cpp" line="94"/>
+        <location filename="../../src/view/mainwindow.cpp" line="684"/>
+        <location filename="../../src/view/mainwindow.cpp" line="704"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1684"/>
         <source>RealESRGAN 媒体处理工具</source>
         <translation>RealESRGAN Media Tool</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="158"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1425"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1626"/>
+        <location filename="../../src/view/mainwindow.cpp" line="159"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1484"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1685"/>
         <source>图片处理</source>
         <translation>Image Processing</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="160"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1424"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1627"/>
+        <location filename="../../src/view/mainwindow.cpp" line="161"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1483"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1686"/>
         <source>视频处理</source>
         <translation>Video Processing</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="163"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1438"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1628"/>
+        <location filename="../../src/view/mainwindow.cpp" line="164"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1497"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1687"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="165"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1448"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1629"/>
+        <location filename="../../src/view/mainwindow.cpp" line="166"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1507"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1688"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="187"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1724"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1741"/>
+        <location filename="../../src/view/mainwindow.cpp" line="188"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1783"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1800"/>
         <source>就绪</source>
         <translation>Ready</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="373"/>
-        <location filename="../../src/view/mainwindow.cpp" line="459"/>
+        <location filename="../../src/view/mainwindow.cpp" line="374"/>
+        <location filename="../../src/view/mainwindow.cpp" line="460"/>
         <source>外观</source>
         <translation>Appearance</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="375"/>
-        <location filename="../../src/view/mainwindow.cpp" line="461"/>
+        <location filename="../../src/view/mainwindow.cpp" line="376"/>
+        <location filename="../../src/view/mainwindow.cpp" line="462"/>
         <source>选择界面主题，切换立即生效并记住选择。</source>
         <translation>Choose the UI theme. Changes apply immediately and are remembered.</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="381"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1644"/>
+        <location filename="../../src/view/mainwindow.cpp" line="382"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1703"/>
         <source>浅色</source>
         <translation>Light</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="382"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1645"/>
+        <location filename="../../src/view/mainwindow.cpp" line="383"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1704"/>
         <source>深色</source>
         <translation>Dark</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="383"/>
-        <location filename="../../src/view/mainwindow.cpp" line="429"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1646"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1652"/>
+        <location filename="../../src/view/mainwindow.cpp" line="384"/>
+        <location filename="../../src/view/mainwindow.cpp" line="430"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1705"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1711"/>
         <source>跟随系统</source>
         <translation>Follow system</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="419"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1660"/>
+        <location filename="../../src/view/mainwindow.cpp" line="420"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1719"/>
         <source>界面语言</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="427"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1650"/>
+        <location filename="../../src/view/mainwindow.cpp" line="428"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1709"/>
         <source>中文</source>
         <translation>中文</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="466"/>
-        <location filename="../../src/view/mainwindow.cpp" line="526"/>
+        <location filename="../../src/view/mainwindow.cpp" line="467"/>
+        <location filename="../../src/view/mainwindow.cpp" line="527"/>
         <source>超分引擎路径</source>
         <translation>Upscaler engine path</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="468"/>
-        <location filename="../../src/view/mainwindow.cpp" line="528"/>
+        <location filename="../../src/view/mainwindow.cpp" line="469"/>
+        <location filename="../../src/view/mainwindow.cpp" line="529"/>
         <source>默认自动发现：从程序目录向上查找 bin/realesrgan。手动指定后优先使用，改动在下次开始处理时生效。</source>
         <translation>Auto-detect by default: searches upward from the program folder for bin/realesrgan. A manual path takes precedence and applies from the next task.</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="479"/>
-        <location filename="../../src/view/mainwindow.cpp" line="532"/>
+        <location filename="../../src/view/mainwindow.cpp" line="480"/>
+        <location filename="../../src/view/mainwindow.cpp" line="533"/>
         <source>正在检测超分引擎位置…</source>
         <translation>Detecting upscaler engine location…</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="481"/>
-        <location filename="../../src/view/mainwindow.cpp" line="534"/>
+        <location filename="../../src/view/mainwindow.cpp" line="482"/>
+        <location filename="../../src/view/mainwindow.cpp" line="535"/>
         <source>当前实际使用的超分引擎可执行文件路径</source>
         <translation>Path to the upscaler engine executable currently in use</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="489"/>
+        <location filename="../../src/view/mainwindow.cpp" line="490"/>
         <source>来源：自动发现（未手动指定）</source>
         <translation>Source: auto-detect (not set manually)</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="493"/>
-        <location filename="../../src/view/mainwindow.cpp" line="535"/>
+        <location filename="../../src/view/mainwindow.cpp" line="494"/>
+        <location filename="../../src/view/mainwindow.cpp" line="536"/>
         <source>选择文件…</source>
         <translation>Select file…</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="496"/>
-        <location filename="../../src/view/mainwindow.cpp" line="537"/>
+        <location filename="../../src/view/mainwindow.cpp" line="497"/>
+        <location filename="../../src/view/mainwindow.cpp" line="538"/>
         <source>选择 realesrgan-ncnn-vulkan 可执行文件</source>
         <translation>Select the realesrgan-ncnn-vulkan executable</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="500"/>
-        <location filename="../../src/view/mainwindow.cpp" line="538"/>
+        <location filename="../../src/view/mainwindow.cpp" line="501"/>
+        <location filename="../../src/view/mainwindow.cpp" line="539"/>
         <source>选择目录…</source>
         <translation>Select folder…</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="503"/>
-        <location filename="../../src/view/mainwindow.cpp" line="540"/>
+        <location filename="../../src/view/mainwindow.cpp" line="504"/>
+        <location filename="../../src/view/mainwindow.cpp" line="541"/>
         <source>选择包含 realesrgan/ 的 bin 目录</source>
         <translation>Select a bin folder containing realesrgan/</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="507"/>
-        <location filename="../../src/view/mainwindow.cpp" line="541"/>
+        <location filename="../../src/view/mainwindow.cpp" line="508"/>
+        <location filename="../../src/view/mainwindow.cpp" line="542"/>
         <source>恢复自动发现</source>
         <translation>Restore auto-detect</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="510"/>
-        <location filename="../../src/view/mainwindow.cpp" line="543"/>
+        <location filename="../../src/view/mainwindow.cpp" line="511"/>
+        <location filename="../../src/view/mainwindow.cpp" line="544"/>
         <source>清除手动指定，回到自动发现</source>
         <translation>Clear the manual path and use auto-detect</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="547"/>
-        <location filename="../../src/view/mainwindow.cpp" line="577"/>
+        <location filename="../../src/view/mainwindow.cpp" line="548"/>
+        <location filename="../../src/view/mainwindow.cpp" line="578"/>
         <source>日志</source>
         <translation>Logs</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="549"/>
-        <location filename="../../src/view/mainwindow.cpp" line="579"/>
+        <location filename="../../src/view/mainwindow.cpp" line="550"/>
+        <location filename="../../src/view/mainwindow.cpp" line="580"/>
         <source>运行日志固定写入程序目录下的 logs/（5 MB 轮转、保留 5 份），用于排查问题。</source>
         <translation>Run logs are written to logs/ under the program folder (5 MB rotation, 5 files kept) for troubleshooting.</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="561"/>
-        <location filename="../../src/view/mainwindow.cpp" line="581"/>
+        <location filename="../../src/view/mainwindow.cpp" line="562"/>
+        <location filename="../../src/view/mainwindow.cpp" line="582"/>
         <source>当前日志目录</source>
         <translation>Current log folder</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="565"/>
-        <location filename="../../src/view/mainwindow.cpp" line="582"/>
+        <location filename="../../src/view/mainwindow.cpp" line="566"/>
+        <location filename="../../src/view/mainwindow.cpp" line="583"/>
         <source>打开日志目录</source>
         <translation>Open log folder</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="567"/>
-        <location filename="../../src/view/mainwindow.cpp" line="584"/>
+        <location filename="../../src/view/mainwindow.cpp" line="568"/>
+        <location filename="../../src/view/mainwindow.cpp" line="585"/>
         <source>在文件管理器中打开日志目录</source>
         <translation>Open the log folder in the file manager</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="588"/>
-        <location filename="../../src/view/mainwindow.cpp" line="606"/>
+        <location filename="../../src/view/mainwindow.cpp" line="589"/>
+        <location filename="../../src/view/mainwindow.cpp" line="607"/>
         <source>处理默认值</source>
         <translation>Processing defaults</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="590"/>
-        <location filename="../../src/view/mainwindow.cpp" line="607"/>
+        <location filename="../../src/view/mainwindow.cpp" line="591"/>
+        <location filename="../../src/view/mainwindow.cpp" line="608"/>
         <source>把图片 / 视频的全部处理参数恢复为出厂默认值。</source>
         <translation>Restore all image/video processing settings to factory defaults.</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="594"/>
-        <location filename="../../src/view/mainwindow.cpp" line="609"/>
+        <location filename="../../src/view/mainwindow.cpp" line="595"/>
+        <location filename="../../src/view/mainwindow.cpp" line="610"/>
         <source>恢复默认设置</source>
         <translation>Restore defaults</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="598"/>
-        <location filename="../../src/view/mainwindow.cpp" line="611"/>
+        <location filename="../../src/view/mainwindow.cpp" line="599"/>
+        <location filename="../../src/view/mainwindow.cpp" line="612"/>
         <source>重置模型、倍数、格式、编码等参数</source>
         <translation>Reset model, scale factor, format, encoding and other settings</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="616"/>
-        <location filename="../../src/view/mainwindow.cpp" line="622"/>
+        <location filename="../../src/view/mainwindow.cpp" line="617"/>
+        <location filename="../../src/view/mainwindow.cpp" line="623"/>
         <source>运行环境</source>
         <translation>Environment</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="624"/>
+        <location filename="../../src/view/mainwindow.cpp" line="625"/>
         <source>界面：Qt %1 Widgets · C++17 · 无 QML
 超分引擎：Real-ESRGAN（realesrgan-ncnn-vulkan）
 并发：单任务串行 —— 同一时刻只处理一项任务，当前版本没有可配置的并发数
@@ -1100,30 +1115,30 @@ Concurrency: single task — one task at a time; no configurable concurrency in 
 Icons: Lucide (ISC license)</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="705"/>
+        <location filename="../../src/view/mainwindow.cpp" line="706"/>
         <source>版本 %1 · 纯 C++17 + Qt6 Widgets 实现</source>
         <translation>Version %1 · pure C++17 + Qt6 Widgets</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="708"/>
+        <location filename="../../src/view/mainwindow.cpp" line="709"/>
         <source>基于 Real-ESRGAN 的图片 / 视频超分与放大工具：图片逐张超分、视频拆帧超分后重新编码，支持批量处理、暂停 / 恢复 / 取消与实时进度。</source>
         <translation>Image/video upscaling tool based on Real-ESRGAN: per-image upscaling and video frame-extraction + upscaling + re-encoding, with batch processing, pause/resume/cancel and live progress.</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="728"/>
-        <location filename="../../src/view/mainwindow.cpp" line="765"/>
+        <location filename="../../src/view/mainwindow.cpp" line="729"/>
+        <location filename="../../src/view/mainwindow.cpp" line="766"/>
         <source>Lucide 图标</source>
         <translation>Lucide icons</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="738"/>
-        <location filename="../../src/view/mainwindow.cpp" line="748"/>
-        <location filename="../../src/view/mainwindow.cpp" line="764"/>
+        <location filename="../../src/view/mainwindow.cpp" line="739"/>
+        <location filename="../../src/view/mainwindow.cpp" line="749"/>
+        <location filename="../../src/view/mainwindow.cpp" line="765"/>
         <source>开源许可</source>
         <translation>Open-source licenses</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="749"/>
+        <location filename="../../src/view/mainwindow.cpp" line="750"/>
         <source>本工程：Real-ESRGAN 媒体处理工具（C++17 + Qt6）。
 
 界面图标：Lucide（https://lucide.dev），ISC 许可。
@@ -1140,179 +1155,179 @@ Qt 6: GNU LGPL v3.
 App icon is drawn by this project.</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="766"/>
+        <location filename="../../src/view/mainwindow.cpp" line="767"/>
         <source>图标来自 Lucide（ISC 许可），应用图标为自绘。</source>
         <translation>Icons from Lucide (ISC license); the app icon is drawn by this project.</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="790"/>
         <location filename="../../src/view/mainwindow.cpp" line="791"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1704"/>
+        <location filename="../../src/view/mainwindow.cpp" line="792"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1763"/>
         <source>最小化</source>
         <translation>Minimize</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="798"/>
         <location filename="../../src/view/mainwindow.cpp" line="799"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1797"/>
+        <location filename="../../src/view/mainwindow.cpp" line="800"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1856"/>
         <source>最大化</source>
         <translation>Maximize</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="805"/>
         <location filename="../../src/view/mainwindow.cpp" line="806"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1709"/>
+        <location filename="../../src/view/mainwindow.cpp" line="807"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1768"/>
         <source>关闭</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1034"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1082"/>
         <source>处理中 3/5</source>
         <translation>Processing 3/5</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1049"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1097"/>
         <source>正在停止处理…</source>
         <translation>Stopping processing…</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1059"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1107"/>
         <source>已取消处理</source>
         <translation>Processing cancelled</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1070"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1118"/>
         <source>处理完成</source>
         <translation>Completed</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1079"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1127"/>
         <source>处理失败: 引擎异常</source>
         <translation>Failed: engine error</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1427"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1486"/>
         <source>拆帧超分 · 重新编码 · 保留原音轨</source>
         <translation>Frame upscale · re-encode · keep audio</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1428"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1487"/>
         <source>Real-ESRGAN 图片超分与放大</source>
         <translation>Real-ESRGAN image upscaling</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1440"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1499"/>
         <source>外观、引擎路径、日志与运行环境</source>
         <translation>Appearance · engine · logs · environment</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1449"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1508"/>
         <source>版本与开源信息</source>
         <translation>Version and open-source info</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1765"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1824"/>
         <source>处理中</source>
         <translation>Processing</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1041"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1769"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1089"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1828"/>
         <source>已暂停</source>
         <translation>Paused</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1773"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1832"/>
         <source>已完成</source>
         <translation>Completed</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1777"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1836"/>
         <source>失败</source>
         <translation>Failed</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1796"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1855"/>
         <source>还原</source>
         <translation>Restore</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1617"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1974"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1676"/>
+        <location filename="../../src/view/mainwindow.cpp" line="2033"/>
         <source>任务运行中暂不可切换界面语言，任务结束后可切换。</source>
         <translation>The interface language can&apos;t be switched while a task is running; switch it after the task finishes.</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="205"/>
+        <location filename="../../src/view/mainwindow.cpp" line="206"/>
         <source>返回工作台</source>
         <translation>Back to task</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1498"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1557"/>
         <source>选择或拖入文件夹即可开始</source>
         <translation>Select or drop a folder to start</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1499"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1558"/>
         <source>选择或拖入文件即可开始</source>
         <translation>Select or drop a file to start</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="391"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1656"/>
+        <location filename="../../src/view/mainwindow.cpp" line="392"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1715"/>
         <source>界面主题</source>
         <translation>Interface theme</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="436"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1618"/>
+        <location filename="../../src/view/mainwindow.cpp" line="437"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1677"/>
         <source>语言切换立即生效，下次启动保持。</source>
         <translation>Language changes apply immediately and persist across launches.</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="195"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1635"/>
+        <location filename="../../src/view/mainwindow.cpp" line="196"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1694"/>
         <source>重置全部设置（清空输入/输出并恢复默认参数，F5）</source>
         <translation>Reset all settings (clear input/output and restore defaults, F5)</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="197"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1637"/>
+        <location filename="../../src/view/mainwindow.cpp" line="198"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1696"/>
         <source>重置全部设置（清空输入/输出并恢复默认参数）</source>
         <translation>Reset all settings (clear input/output and restore defaults)</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1475"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1534"/>
         <source>已暂停 %1%</source>
         <translation>Paused %1%</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1480"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1539"/>
         <source>处理中 %1%</source>
         <translation>Processing %1%</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1483"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1542"/>
         <source>返回工作台 · %1</source>
         <translation>Back to task · %1</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1747"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1806"/>
         <source>停止中</source>
         <translation>Stopping</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1753"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1812"/>
         <source>已取消</source>
         <translation>Cancelled</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1744"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1803"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../../src/view/mainwindow.cpp" line="1750"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1809"/>
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
@@ -1598,120 +1613,140 @@ Preview not supported</translation>
 <context>
     <name>MediaSettings</name>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="12"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="14"/>
         <source>视频</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="13"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="15"/>
         <source>图片</source>
         <translation>Image</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="30"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="34"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="32"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="36"/>
         <source>真实图片</source>
         <translation>Real photo</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="32"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="34"/>
         <source>动漫图片</source>
         <translation>Anime image</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="66"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="68"/>
         <source>2倍</source>
         <translation>2×</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="68"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="70"/>
         <source>3倍</source>
         <translation>3×</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="70"/>
         <location filename="../../src/domain/mediasettings.cpp" line="72"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="74"/>
         <source>4倍</source>
         <translation>4×</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="81"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="85"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="83"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="87"/>
         <source>单文件处理</source>
         <translation>Single file</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="83"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="85"/>
         <source>批量处理</source>
         <translation>Batch processing</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="111"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="113"/>
         <source>快速</source>
         <translation>Fast</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="113"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="117"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="115"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="119"/>
         <source>均衡</source>
         <translation>Balanced</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="115"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="117"/>
         <source>质量</source>
         <translation>Quality</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="126"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="128"/>
         <source>原格式</source>
         <translation>Original</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="155"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="157"/>
         <source>自动</source>
         <translation>Auto</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="465"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="475"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="467"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="477"/>
         <source>Real-ESRGAN</source>
         <translation>Real-ESRGAN</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="467"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="469"/>
         <source>Real-CUGAN</source>
         <translation>Real-CUGAN</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="469"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="471"/>
         <source>waifu2x</source>
         <translation>waifu2x</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="471"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="473"/>
         <source>RealSR</source>
         <translation>RealSR</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="473"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="475"/>
         <source>RIFE 插帧</source>
         <translation>RIFE interpolation</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="574"/>
-        <location filename="../../src/domain/mediasettings.cpp" line="580"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="576"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="582"/>
         <source>关闭</source>
         <translation>Off</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="576"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="578"/>
         <source>帧率 ×2</source>
         <translation>Frame rate ×2</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="578"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="580"/>
         <source>帧率 ×4</source>
         <translation>Frame rate ×4</translation>
+    </message>
+    <message>
+        <location filename="../../src/domain/mediasettings.cpp" line="665"/>
+        <source>RIFE v4.6（通用）</source>
+        <translation>RIFE v4.6 (General)</translation>
+    </message>
+    <message>
+        <location filename="../../src/domain/mediasettings.cpp" line="675"/>
+        <source>RIFE Anime（动漫）</source>
+        <translation>RIFE Anime (Anime)</translation>
+    </message>
+    <message>
+        <location filename="../../src/domain/mediasettings.cpp" line="683"/>
+        <source>RIFE HD（高清）</source>
+        <translation>RIFE HD (HD)</translation>
+    </message>
+    <message>
+        <location filename="../../src/domain/mediasettings.cpp" line="691"/>
+        <source>RIFE UHD（超高清）</source>
+        <translation>RIFE UHD (UHD)</translation>
     </message>
 </context>
 <context>
@@ -1806,7 +1841,7 @@ Preview not supported</translation>
     <message>
         <location filename="../../src/model/processservice.cpp" line="479"/>
         <location filename="../../src/model/processservice.cpp" line="489"/>
-        <location filename="../../src/view/mainwindow.cpp" line="1736"/>
+        <location filename="../../src/view/mainwindow.cpp" line="1795"/>
         <source>待处理</source>
         <translation>Pending</translation>
     </message>
@@ -2438,19 +2473,14 @@ Already processed files are kept</translation>
         <translation>Upscaler model file missing: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="219"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="222"/>
         <source>找不到插帧引擎可执行文件：%1</source>
         <translation>Interpolation engine executable not found: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="227"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="230"/>
         <source>插帧引擎不可执行（当前平台无法运行）：%1</source>
         <translation>Interpolation engine cannot run on this platform: %1</translation>
-    </message>
-    <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="237"/>
-        <source>插帧模型目录缺失：%1</source>
-        <translation>Interpolation model folder missing: %1</translation>
     </message>
     <message>
         <location filename="../../src/model/videoprocessservice.cpp" line="332"/>
@@ -2458,165 +2488,165 @@ Already processed files are kept</translation>
         <translation>Failed: a video task is already running</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="393"/>
-        <location filename="../../src/model/videoprocessservice.cpp" line="403"/>
-        <location filename="../../src/model/videoprocessservice.cpp" line="449"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="409"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="420"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="466"/>
         <source>处理失败: %1</source>
         <translation>Failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="461"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="478"/>
         <source>处理不完整: 成功 %1/%2，失败: %3（%4）</source>
         <translation>Incomplete processing: %1/%2 succeeded, failed: %3 (%4)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="470"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="487"/>
         <source>处理不完整: 成功 %1/%2，失败: %3</source>
         <translation>Incomplete processing: %1/%2 succeeded, failed: %3</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="479"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="496"/>
         <source>处理不完整: 成功 %1/%2</source>
         <translation>Incomplete: %1/%2 succeeded</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="486"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="503"/>
         <source>（%1）</source>
         <translation>(%1)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="497"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="514"/>
         <source>处理完成: 共 %1 个文件</source>
         <translation>Completed: %1 file(s) in total</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="500"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="517"/>
         <source>处理完成</source>
         <translation>Completed</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="559"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="576"/>
         <source>处理失败: 输入路径不是文件夹: %1</source>
         <translation>Failed: input path is not a folder: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="574"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="591"/>
         <source>处理失败: 输入目录中没有找到视频文件</source>
         <translation>Failed: no video files found in the input folder</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="589"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="606"/>
         <source>处理失败: 输入视频不存在: %1</source>
         <translation>Failed: input video not found: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="648"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="665"/>
         <source>当前原生链路暂不支持 GIF 视频输出，请选择 mp4/webm/mkv 等格式</source>
         <translation>GIF video output is not supported by the native pipeline. Choose mp4/webm/mkv, etc.</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="655"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="672"/>
         <source>不支持的视频输出格式: .%1</source>
         <translation>Unsupported video output format: .%1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="672"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="689"/>
         <source>无法创建输出目录: %1</source>
         <translation>Failed to create output folder: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="709"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="737"/>
         <source>视频探测失败: %1</source>
         <translation>Video probe failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="716"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="744"/>
         <source>输入文件中没有视频流</source>
         <translation>No video stream in the input file</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="737"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="765"/>
         <source>无法创建视频处理临时目录根: %1</source>
         <translation>Failed to create video temp directory root: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="746"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="774"/>
         <source>无法创建视频处理临时目录</source>
         <translation>Failed to create video processing temp directory</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="757"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="785"/>
         <source>无法创建拆帧 / 超分临时目录</source>
         <translation>Failed to create frame extraction/upscaling temp directory</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="792"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="822"/>
         <source>拆帧失败: %1</source>
         <translation>Frame extraction failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="799"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="836"/>
         <source>拆帧结果为空（视频无有效帧）</source>
         <translation>Frame extraction produced no frames (video has no valid frames)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1123"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1160"/>
         <source>引擎无法解码帧图片</source>
         <translation>Engine could not decode frame image</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1130"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1167"/>
         <source>引擎无法编码超分帧图片</source>
         <translation>Engine could not encode upscaled frame image</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1142"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1179"/>
         <source>帧超分未完成（应为 %1 帧，实际 %2 帧，退出码 %3）</source>
         <translation>Frame upscaling incomplete (expected %1 frames, got %2, exit code %3)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1191"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1228"/>
         <source>无法创建插帧临时目录: %1</source>
         <translation>Could not create interpolation temporary folder: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1252"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1295"/>
         <source>插帧失败: %1</source>
         <translation>Interpolation failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1261"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1304"/>
         <source>插帧产物帧数不一致（应为 %1 帧，实际 %2 帧）</source>
         <translation>Interpolated frame count mismatch (expected %1 frames, got %2)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1348"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1391"/>
         <source>视频编码失败: %1</source>
         <translation>Video encoding failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1355"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1398"/>
         <source>编码结束但输出文件不存在或为空</source>
         <translation>Encoding finished but output file is missing or empty</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1152"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1189"/>
         <source>引擎崩溃，已用安全参数重试仍失败（%1）</source>
         <translation>Engine crashed; retrying with safe parameters still failed (%1)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="847"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="884"/>
         <source>拆帧结果数量不一致（应为 %1 帧，实际 %2 帧）</source>
         <translation>Frame decode result count mismatch (expected %1 frames, got %2)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="862"/>
-        <location filename="../../src/model/videoprocessservice.cpp" line="977"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="899"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1014"/>
         <source>无法创建视频帧批处理目录: %1</source>
         <translation>Failed to create video frame batch directory: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1008"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1045"/>
         <source>复制视频帧到批处理目录失败: %1</source>
         <translation>Failed to copy video frames to batch directory: %1</translation>
     </message>
@@ -2624,12 +2654,12 @@ Already processed files are kept</translation>
 <context>
     <name>VideoProcessService</name>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1800"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1843"/>
         <source>处理失败: 视频原生处理组件尚未就绪（媒体基础设施层未接入）</source>
         <translation>Failed: native video processing component is not ready (media layer not integrated)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1586"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1629"/>
         <source>处理失败: 无法投递视频处理任务到工作线程</source>
         <translation>Processing failed: could not dispatch video processing task to the worker thread</translation>
     </message>
@@ -2637,88 +2667,123 @@ Already processed files are kept</translation>
 <context>
     <name>VideoSettingsGroup</name>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="70"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="76"/>
         <source>插帧</source>
         <translation>Interpolation</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="71"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="77"/>
         <source>超分</source>
         <translation>Upscaling</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="76"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="441"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="82"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="603"/>
         <source>视频设置</source>
         <translation>Video settings</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="87"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="447"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="96"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="611"/>
         <source>切换到视频处理后可设置编码与质量</source>
         <translation>Switch to video processing to set encoding and quality</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="96"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="448"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="105"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="612"/>
         <source>恢复视频默认设置</source>
         <translation>Restore video defaults</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="110"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="442"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="119"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="604"/>
         <source>处理方式</source>
         <translation>Processing mode</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="122"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="443"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="131"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="605"/>
         <source>编码格式</source>
         <translation>Encoding</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="130"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="444"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="139"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="606"/>
         <source>编码质量</source>
         <translation>Encoding quality</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="139"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="445"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="148"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="607"/>
         <source>插帧设置</source>
         <translation>Interpolation settings</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="269"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="159"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="608"/>
+        <source>插帧模型</source>
+        <translation>Interpolation model</translation>
+    </message>
+    <message>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="171"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="609"/>
+        <source>转场阈值</source>
+        <translation>Scene change threshold</translation>
+    </message>
+    <message>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="344"/>
         <source>未检测到 RIFE 插帧引擎，插帧模式不可用。</source>
         <translation>RIFE interpolation engine not found; interpolation mode is unavailable.</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="271"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="346"/>
         <source>插帧模式不可用：%1</source>
         <translation>Interpolation mode unavailable: %1</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="297"/>
-        <source>输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。</source>
-        <translation>Output frame rate = source frame rate ×%1; resolution unchanged — interpolation mode does not upscale.</translation>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="372"/>
+        <source>输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。
+转场阈值 &gt; 0 时，场景切换处不生成插值帧（用前一原始帧替代），帧数 / 帧率 / 时长不变。</source>
+        <translation>Output frame rate = source frame rate ×%1; resolution unchanged — interpolation mode does not upscale.
+When scene threshold &gt; 0, no interpolated frames are generated at scene changes (the previous original frame is held); frame count / frame rate / duration stay unchanged.</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="400"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="537"/>
+        <source>该插帧模型不可用</source>
+        <translation>This interpolation model is unavailable</translation>
+    </message>
+    <message>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="561"/>
+        <source>插帧模型：通用（v4.6）/ 动漫（anime）/ 高清（HD）/ 超高清（UHD）。
+不可用条目已禁用，悬停可查看缺失的模型文件。</source>
+        <translation>Interpolation model: General (v4.6) / Anime / HD / UHD.
+Unavailable entries are disabled; hover to see the missing model files.</translation>
+    </message>
+    <message>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="564"/>
+        <source>转场阈值（场景切换检测）：0.00 = 关闭（默认）。
+推荐 0.30～0.40；值越大命中越少。
+相邻帧差异超过阈值的切换处不生成插值帧（用前一原始帧替代），避免鬼影 / 混合帧；帧数 / 帧率 / 时长不变。</source>
+        <translation>Scene change threshold (scene detection): 0.00 = off (default).
+Recommended 0.30–0.40; higher values detect fewer scene changes.
+At scene changes where the adjacent-frame difference exceeds the threshold, no interpolated frames are generated (the previous original frame is held), avoiding ghosting / blended frames; frame count / frame rate / duration stay unchanged.</translation>
+    </message>
+    <message>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="548"/>
         <source>处理方式：超分（提升分辨率）或插帧（提升帧率），两者互斥，一次任务只做其中一种。
 插帧需要 RIFE 插帧引擎（bin/rife/rife-ncnn-vulkan.exe）。</source>
         <translation>Processing mode: upscaling (raises resolution) or interpolation (raises frame rate). They are mutually exclusive — a task performs only one of them.
 Interpolation requires the RIFE engine (bin/rife/rife-ncnn-vulkan.exe).</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="410"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="558"/>
         <source>插帧设置：帧率 ×2 / 帧率 ×4。
 输出帧率 = 原帧率 × 倍数，分辨率不变，不做超分。</source>
         <translation>Interpolation settings: frame rate ×2 / frame rate ×4.
 Output frame rate = source frame rate × multiplier; resolution unchanged — no upscaling.</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="404"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="552"/>
         <source>视频编码格式：H.264 / H.265 / VP9 / AV1，影响输出体积与播放兼容性</source>
         <translation>Video codec: H.264 / H.265 / VP9 / AV1; affects file size and playback compatibility</translation>
     </message>
