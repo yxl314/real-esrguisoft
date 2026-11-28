@@ -223,3 +223,22 @@
     `video_processing_mode()` 分流；
   - `interpolation_model_directory()` 旧无参版本删除后，为编译通过同步更新了
     `tests/test_i18n.cpp` 中的一行旧调用点（不在任务写作用域清单内）。
+
+## 11. 实现补充：旧模型只支持 ×2（真实验收发现）
+
+真实验收时发现 RIFE 引擎报错 `only rife-v4 model support custom numframe and timestep`：
+`-n`（自定义输出帧数，分批/倍数机制依赖它）只有 rife-v4 系模型支持，`rife-anime` /
+`rife-HD` / `rife-UHD` 只能按引擎默认 ×2 输出。已按下述方式适配并补充测试：
+
+- domain：`InterpolationModelDescriptor::m_supports_custom_frame_count`（v4.6 true；
+  anime/HD/UHD false）+ `interpolation_model_supports_custom_frame_count()` /
+  `interpolation_model_max_multiplier()`（4 / 2）；
+- `FrameInterpolator::Options::m_custom_frame_count`：false 时参数构造省略 `-n`
+  （传 0），按引擎默认 ×2 输出；分批 / 拼接 / 产物帧数校验逻辑不变（倍数恒为 2）；
+- `VideoProcessService`：拆帧前拦截「旧模型 + ×4」，错误含模型名与替代方案；
+- UI：选中旧模型时禁用 ×4 条目（tooltip 说明）并把当前 ×4 回退 ×2；插帧提示追加
+  「当前插帧模型不支持自定义输出帧数，仅支持帧率 ×2。」
+- 测试：`test_interpolation.cpp` 增加描述表能力断言与
+  `interpolation_model_multiplier_capability()`（含越界枚举回退 v4.6 能力）；
+- 真实引擎验收（详见 `docs/design/interpolation.md` §10.3）：anime ×2 转场保持
+  成功、anime ×4 被预检拦截、v4.6 ×4 回归成功。
