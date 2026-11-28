@@ -24,6 +24,7 @@
 
 #include "card_widget.h"
 
+#include "enginecataloginfo.h"
 #include "mediasettings.h"
 
 class HintLabel;
@@ -44,14 +45,14 @@ class BasicSettingsPanel : public CardWidget
 	void
 	set_media_kind(MediaKind v_kind);
 
-	// 多引擎可用性（控制器探测 bin 目录后下发）：
-	//   v_installed_engines：已安装的超分引擎族（用于缺失提示）；
-	//   v_available_models：可实际运行的模型（模型下拉只展示这些）。
+	// 多引擎可用性（控制器用 EngineCatalog 探测 bin 目录后下发）：
+	//   m_available_models：模型下拉只展示这些（默认倍数权重齐全）；
+	//   m_model_scales：缩放下拉按模型的权重齐全倍数过滤；
+	//   m_unavailable_engine_reasons：缺失引擎 / 权重缺失原因（提示用）。
 	// 未下发时按「可用性未知」处理（展示全部模型），保证窗口构造阶段下拉
 	// 不为空；控制器在 initialize() 里会立即下发真实探测结果。
 	void
-	set_engine_availability(const QList<EngineFamily> &v_installed_engines,
-							const QList<ModelType> &v_available_models);
+	set_engine_catalog(const EngineCatalogInfo &v_catalog);
 
 	// 语言切换：重设卡片标题 / 标签 / 组合框条目（含引擎分组标题）与
 	// tooltip，保留当前选择
@@ -89,6 +90,9 @@ class BasicSettingsPanel : public CardWidget
 	// 某一引擎族在当前模式下应展示的模型（保持表内顺序，推荐项排本组第一）
 	QList<ModelType>
 	visible_models_for_engine(EngineFamily v_engine, ImageType v_image_type) const;
+	// 当前引擎目录下该模型权重齐全的放大倍数（可用性未知时回退模型表）
+	QList<int>
+	available_scales(ModelType v_model_type) const;
 	// 当前模式 / 图片类型的推荐模型（下拉为空或保存的模型不可用时回退）
 	ModelType
 	preferred_model(ImageType v_image_type) const;
@@ -111,10 +115,12 @@ class BasicSettingsPanel : public CardWidget
 	QComboBox *m_model_combo;
 	QComboBox *m_scale_combo;
 
-	// 引擎可用性（由控制器下发；probed 之前的列表为空且不作为过滤依据）
-	QList<EngineFamily> m_installed_engines;
+	// 引擎可用性（由控制器下发；m_catalog_known 之前的列表为空且不作为
+	// 过滤依据）
 	QList<ModelType> m_available_models;
-	bool m_availability_probed = false;
+	QList<EngineCatalogInfo::ModelScaleInfo> m_model_scales;
+	QList<EngineCatalogInfo::EngineReason> m_unavailable_engine_reasons;
+	bool m_catalog_known = false;
 };
 
 #endif // BASICSETTINGSPANEL_H

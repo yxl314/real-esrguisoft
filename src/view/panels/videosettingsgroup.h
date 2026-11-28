@@ -42,9 +42,9 @@ class VideoSettingsGroup : public CardWidget
 	set_controls_visible(bool v_visible);
 
 	// RIFE 插帧引擎可用性（控制器探测 bin 目录后下发）：
-	// 不可用时禁用插帧下拉、回退「关闭」并显示安装提示。
+	// 不可用时禁用插帧下拉、回退「关闭」并显示安装 / 权重缺失原因。
 	void
-	set_interpolation_available(bool v_available);
+	set_interpolation_availability(bool v_available, const QString &v_reason);
 
 	// 语言切换：重设卡片标题 / 标签 / 提示 / 组合框条目与 tooltip
 	void
@@ -81,6 +81,8 @@ class VideoSettingsGroup : public CardWidget
 	bool m_controls_visible;
 	// 默认 true：控制器 initialize() 会在窗口显示前下发真实探测结果
 	bool m_interpolation_available = true;
+	// RIFE 不可用原因（EngineCatalog 提供，空 = 可用 / 未知）
+	QString m_interpolation_reason;
 };
 
 #endif // VIDEOSETTINGSGROUP_H

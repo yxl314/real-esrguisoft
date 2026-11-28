@@ -238,13 +238,12 @@ BasicSettingsPanel::set_media_kind(MediaKind v_kind)
 }
 
 void
-BasicSettingsPanel::set_engine_availability(
-	const QList<EngineFamily> &v_installed_engines,
-	const QList<ModelType> &v_available_models)
+BasicSettingsPanel::set_engine_catalog(const EngineCatalogInfo &v_catalog)
 {
-	m_installed_engines = v_installed_engines;
-	m_available_models = v_available_models;
-	m_availability_probed = true;
+	m_available_models = v_catalog.m_available_models;
+	m_model_scales = v_catalog.m_model_scales;
+	m_unavailable_engine_reasons = v_catalog.m_unavailable_engine_reasons;
+	m_catalog_known = true;
 
 	// 保留当前选择；所选模型不可用时回退到推荐项，并同步缩放候选
 	const ImageType image_type
@@ -364,7 +363,7 @@ BasicSettingsPanel::refresh_video_hint()
 		return;
 	}
 	const QList<ModelType> models
-		= m_availability_probed ? m_available_models : all_model_types();
+		= m_catalog_known ? m_available_models : all_model_types();
 	// 推荐项（realesr-animevideov3）在缺失引擎时不应继续推荐
 	const bool recommend_available
 		= models.contains(ModelType::REAL_ESR_ANIMEVIDEOV3);
@@ -400,36 +399,48 @@ BasicSettingsPanel::refresh_engine_hint()
 	{
 		return;
 	}
-	if (!m_availability_probed)
+	if (!m_catalog_known)
 	{
 		m_engine_hint->hide();
 		return;
 	}
+	// 逐条列出引擎族不可用原因（引擎未安装 / 模型或权重缺失，含具体路径），
+	// 便于用户按提示补装引擎或补齐模型文件。
+	QStringList reason_lines;
+	for (const EngineCatalogInfo::EngineReason &reason :
+		 m_unavailable_engine_reasons)
+	{
+		if (reason.m_reason.isEmpty())
+		{
+			continue;
+		}
+		reason_lines.append(
+			BasicSettingsPanel::tr("%1 不可用：%2")
+				.arg(engine_family_to_string(reason.m_family),
+					 reason.m_reason));
+	}
 	if (m_available_models.isEmpty())
 	{
 		// 一个可用模型都没有：通常是 bin 目录缺失 / 引擎未安装
-		m_engine_hint->setText(BasicSettingsPanel::tr(
-			"未检测到可用的超分引擎，请检查 bin 目录或引擎安装。"));
+		QString text = BasicSettingsPanel::tr(
+			"未检测到可用的超分引擎，请检查 bin 目录或引擎安装。");
+		if (!reason_lines.isEmpty())
+		{
+			text += QStringLiteral("\n") + reason_lines.join(QStringLiteral("\n"));
+		}
+		m_engine_hint->setText(text);
 		m_engine_hint->set_error(true);
 		m_engine_hint->show();
 		return;
 	}
-	QStringList missing;
-	for (const EngineFamily family : all_engine_families())
-	{
-		if (!m_installed_engines.contains(family))
-		{
-			missing.append(engine_family_to_string(family));
-		}
-	}
-	if (missing.isEmpty())
+	if (reason_lines.isEmpty())
 	{
 		m_engine_hint->hide();
 		return;
 	}
 	m_engine_hint->setText(
-		BasicSettingsPanel::tr("未安装引擎：%1（只显示已安装引擎的模型）。")
-			.arg(missing.join(QStringLiteral("、"))));
+		BasicSettingsPanel::tr("部分引擎不可用（只显示权重齐全的模型）：")
+		+ QStringLiteral("\n") + reason_lines.join(QStringLiteral("\n")));
 	m_engine_hint->set_error(false);
 	m_engine_hint->show();
 }
@@ -452,7 +463,7 @@ BasicSettingsPanel::visible_models_for_engine(EngineFamily v_engine,
 	// 可用性未知（控制器尚未探测）时展示全部模型：保证窗口构造阶段下拉有
 	// 内容，探测结果在同一事件循环首拍前下发覆盖。
 	const QList<ModelType> candidates
-		= m_availability_probed ? m_available_models : all_model_types();
+		= m_catalog_known ? m_available_models : all_model_types();
 	QList<ModelType> result;
 	for (const ModelType model : model_types_for_engine(v_engine))
 	{
@@ -479,6 +490,37 @@ BasicSettingsPanel::visible_models_for_engine(EngineFamily v_engine,
 		result.prepend(preferred);
 	}
 	return result;
+}
+
+QList<int>
+BasicSettingsPanel::available_scales(ModelType v_model_type) const
+{
+	const ModelDescriptor &descriptor = model_descriptor(v_model_type);
+	if (!m_catalog_known)
+	{
+		// 可用性未知：按模型表展示（与改造前行为一致）
+		return descriptor.m_supported_scales;
+	}
+	for (const EngineCatalogInfo::ModelScaleInfo &info : m_model_scales)
+	{
+		if (info.m_model != v_model_type)
+		{
+			continue;
+		}
+		// 保持描述表顺序，只保留权重文件齐全的倍数（缺失某些倍数权重的
+		// 模型不展示对应选项，避免选中后才在引擎侧失败）
+		QList<int> result;
+		for (const int scale : descriptor.m_supported_scales)
+		{
+			if (info.m_scales.contains(scale))
+			{
+				result.append(scale);
+			}
+		}
+		return result.isEmpty() ? QList<int>{ descriptor.m_default_scale }
+								: result;
+	}
+	return descriptor.m_supported_scales;
 }
 
 ModelType
@@ -591,7 +633,7 @@ BasicSettingsPanel::rebuild_scale_items(ModelType v_model_type,
 		m_scale_combo->addItem(scale_factor_to_string(v_factor),
 							   static_cast<int>(v_factor));
 	};
-	for (const int scale : descriptor.m_supported_scales)
+	for (const int scale : available_scales(v_model_type))
 	{
 		const ScaleFactor factor = scale_factor_for(scale);
 		// 只展示 ScaleFactor 能表达的 2/3/4 倍（描述表当前也仅这三档）

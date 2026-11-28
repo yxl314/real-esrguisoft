@@ -438,47 +438,73 @@ AppController::update_engine_path_info()
 	}
 
 	// 多引擎 / 插帧可用性：每次重新探测（只读、无缓存），设置页改动无需重启
-	// 即可刷新；模型下拉只展示可用模型，缺失引擎在这里给出安装提示。
-	const QList<EngineCatalog::EngineStatus> engine_statuses
-		= EngineCatalog::detect(location.m_bin_directory);
-	QList<EngineFamily> installed_engines;
-	QList<ModelType> available_models;
-	QStringList installed_names;
-	QStringList missing_names;
-	for (const EngineCatalog::EngineStatus &engine : engine_statuses)
+	// 即可刷新；模型下拉只展示可用模型，缺失引擎 / 权重在这里给出安装提示。
+	EngineCatalogInfo catalog;
+	QStringList usable_names;
+	QStringList unavailable_lines;
+	for (const EngineCatalog::EngineStatus &engine :
+		 EngineCatalog::detect(location.m_bin_directory))
 	{
-		available_models.append(engine.m_models);
-		if (engine.m_installed)
+		if (!engine.m_models.isEmpty())
 		{
-			installed_engines.append(engine.m_family);
-			installed_names.append(engine_family_to_string(engine.m_family));
+			usable_names.append(engine_family_to_string(engine.m_family));
+			catalog.m_available_models.append(engine.m_models);
+			// 逐模型探测权重齐全的倍数：UI 缩放下拉只展示这些，避免用户
+			// 选中后才发现引擎缺对应倍数权重
+			for (const ModelType model : engine.m_models)
+			{
+				EngineCatalogInfo::ModelScaleInfo scale_info;
+				scale_info.m_model = model;
+				for (const int scale :
+					 model_descriptor(model).m_supported_scales)
+				{
+					if (EngineCatalog::model_scale_available(
+							location.m_bin_directory, model, scale))
+					{
+						scale_info.m_scales.append(scale);
+					}
+				}
+				catalog.m_model_scales.append(scale_info);
+			}
 		}
-		else
+		if (!engine.m_unavailable_reason.isEmpty())
 		{
-			missing_names.append(engine_family_to_string(engine.m_family));
+			EngineCatalogInfo::EngineReason reason;
+			reason.m_family = engine.m_family;
+			reason.m_reason = engine.m_unavailable_reason;
+			catalog.m_unavailable_engine_reasons.append(reason);
+			unavailable_lines.append(
+				tr("；%1 不可用：%2")
+					.arg(engine_family_to_string(engine.m_family),
+						 engine.m_unavailable_reason));
 		}
 	}
-	if (!installed_names.isEmpty())
-	{
-		status += tr("；已安装引擎：%1")
-					  .arg(installed_names.join(QStringLiteral(" / ")));
-	}
-	if (!missing_names.isEmpty())
-	{
-		status += tr("；未安装引擎：%1")
-					  .arg(missing_names.join(QStringLiteral(" / ")));
-	}
-	const bool interpolation_available
+	catalog.m_interpolation_available
 		= EngineCatalog::interpolation_available(location.m_bin_directory);
-	if (!interpolation_available)
+	if (!catalog.m_interpolation_available)
 	{
-		status += tr("；插帧引擎（RIFE）未安装，视频插帧不可用");
+		catalog.m_interpolation_unavailable_reason
+			= EngineCatalog::interpolation_unavailable_reason(
+				location.m_bin_directory);
+	}
+	if (!usable_names.isEmpty())
+	{
+		status += tr("；可用引擎：%1")
+					  .arg(usable_names.join(QStringLiteral(" / ")));
+	}
+	for (const QString &line : unavailable_lines)
+	{
+		status += line;
+	}
+	if (!catalog.m_interpolation_available)
+	{
+		status += tr("；插帧不可用：%1")
+					  .arg(catalog.m_interpolation_unavailable_reason);
 	}
 
 	m_view->apply_engine_path_info(location.m_executable_path,
 								   location.m_configured_path, status);
-	m_view->apply_engine_catalog(installed_engines, available_models,
-								 interpolation_available);
+	m_view->apply_engine_catalog(catalog);
 }
 
 // ---------------------------------------------------------------------------
@@ -889,27 +915,37 @@ AppController::validate_start_request(const MediaSettings &v_settings,
 					  "或在设置页手动指定引擎路径");
 		return false;
 	}
+	// 所选模型 + 实际使用的倍数（模型表收敛后）权重必须齐全；旧 Real-ESRGAN
+	// 模型同样按权重文件探测（与模型层前置校验同一来源，避免拆帧后白跑）。
 	const ModelType model_type = v_settings.m_basic.m_model_type;
-	if (!EngineCatalog::model_available(bin_directory, model_type))
+	const int requested_scale = ExeCommand::model_effective_scale(
+		model_type,
+		scale_factor_multiplier(v_settings.m_basic.m_scale_factor));
+	const QString model_reason = EngineCatalog::model_unavailable_reason(
+		bin_directory, model_type, requested_scale);
+	if (!model_reason.isEmpty())
 	{
-		const ModelDescriptor &descriptor = model_descriptor(model_type);
-		*v_error = tr("所选模型 %1 不可用：%2 引擎未安装或模型文件缺失。\n"
-					  "请检查 bin 目录，或在「基本设置」中选择已安装引擎的模型")
-					   .arg(descriptor.m_engine_model,
-							engine_family_to_string(descriptor.m_engine));
+		*v_error = tr("所选模型 %1 不可用：%2。\n"
+					  "请检查 bin 目录，或在「基本设置」中选择权重齐全的"
+					  "模型 / 倍数")
+					   .arg(model_descriptor(model_type).m_engine_model,
+							model_reason);
 		return false;
 	}
 	if (v_settings.m_kind == MediaKind::VIDEO
-		&& v_settings.m_interpolation.m_mode != InterpolationMode::OFF
-		&& !EngineCatalog::interpolation_available(bin_directory))
+		&& v_settings.m_interpolation.m_mode != InterpolationMode::OFF)
 	{
-		*v_error
-			= tr("已选择帧率 ×%1 插帧，但未检测到 RIFE 插帧引擎。\n"
-				 "请安装 bin/rife/rife-ncnn-vulkan.exe，"
-				 "或把「视频插帧」改为关闭")
-				  .arg(interpolation_multiplier(
-					  v_settings.m_interpolation.m_mode));
-		return false;
+		const QString interpolation_reason
+			= EngineCatalog::interpolation_unavailable_reason(bin_directory);
+		if (!interpolation_reason.isEmpty())
+		{
+			*v_error = tr("已选择帧率 ×%1 插帧，但插帧不可用：%2。\n"
+						  "请安装 RIFE 插帧引擎，或把「视频插帧」改为关闭")
+						   .arg(interpolation_multiplier(
+									v_settings.m_interpolation.m_mode))
+						   .arg(interpolation_reason);
+			return false;
+		}
 	}
 	return true;
 }

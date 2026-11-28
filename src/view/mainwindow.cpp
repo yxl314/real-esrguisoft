@@ -29,6 +29,7 @@
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
 #include <QDropEvent>
+#include <QFile>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -42,6 +43,7 @@
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTextStream>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -821,6 +823,7 @@ MainWindow::setup_window_buttons()
 //   RESR_UI_INTERPOLATION = off|x2|x4          选中指定插帧档位
 //   RESR_UI_LANG_SWITCH = zh|en                运行时切换语言（验证保留选择）
 //   RESR_UI_MODEL_POPUP = 1                    截图时展开模型下拉（核对分组）
+//   RESR_UI_DUMP_SETTINGS = <txt 路径>         导出 collect_settings() 快照
 // 设计目的：让 UI 视觉回归不依赖窗口句柄 / 前台焦点，可在任意 CI 环境跑。
 // ---------------------------------------------------------------------------
 void
@@ -1059,6 +1062,49 @@ MainWindow::apply_debug_hooks()
 				update_status_badge(status);
 				set_workbench_busy(control.m_busy);
 				update_task_chip();
+			}
+
+			// 设置汇总自检：RESR_UI_DUMP_SETTINGS 指定路径时，把「界面当前
+			// 会交给控制器的设置快照」落盘，便于无人值守核对 collect_settings
+			// 的接线（如插帧只在视频模式写回 m_interpolation）。
+			const QString dump_path
+				= qEnvironmentVariable("RESR_UI_DUMP_SETTINGS").trimmed();
+			if (!dump_path.isEmpty())
+			{
+				const MediaSettings settings = collect_settings();
+				const ModelDescriptor &descriptor
+					= model_descriptor(settings.m_basic.m_model_type);
+				QFile dump_file(dump_path);
+				if (dump_file.open(QIODevice::WriteOnly | QIODevice::Text))
+				{
+					QTextStream stream(&dump_file);
+					stream << "kind=" << media_kind_token(settings.m_kind)
+						   << "\n";
+					stream << "image_type="
+						   << static_cast<int>(settings.m_basic.m_image_type)
+						   << "\n";
+					stream << "engine="
+						   << engine_family_name(descriptor.m_engine) << "\n";
+					stream << "model=" << descriptor.m_engine_model << "\n";
+					stream << "scale_factor="
+						   << static_cast<int>(settings.m_basic.m_scale_factor)
+						   << "\n";
+					stream << "interpolation_mode="
+						   << static_cast<int>(
+								  settings.m_interpolation.m_mode)
+						   << " multiplier="
+						   << interpolation_multiplier(
+								  settings.m_interpolation.m_mode)
+						   << "\n";
+					stream << "video_encoding="
+						   << static_cast<int>(settings.m_video_encoding)
+						   << "\n";
+					stream << "video_quality="
+						   << static_cast<int>(settings.m_video_quality)
+						   << "\n";
+					stream << "process_mode="
+						   << static_cast<int>(settings.m_process_mode) << "\n";
+				}
 			}
 
 			// 模型下拉展开：把弹出列表渲染进离屏截图，便于在无人值守环境
@@ -1929,21 +1975,19 @@ MainWindow::apply_engine_path_info(const QString &v_effective_executable,
 }
 
 void
-MainWindow::apply_engine_catalog(const QList<EngineFamily> &v_installed_engines,
-								 const QList<ModelType> &v_available_models,
-								 bool v_interpolation_available)
+MainWindow::apply_engine_catalog(const EngineCatalogInfo &v_catalog)
 {
 	// 模型下拉按引擎分组、只展示可用模型；插帧引擎缺失时禁用插帧行。
 	// 视图不自行探测文件系统：可用性语义统一由控制器的 EngineCatalog 决定。
 	if (m_basic != nullptr)
 	{
-		m_basic->set_engine_availability(v_installed_engines,
-										 v_available_models);
+		m_basic->set_engine_catalog(v_catalog);
 	}
 	if (m_video_settings != nullptr)
 	{
-		m_video_settings->set_interpolation_available(
-			v_interpolation_available);
+		m_video_settings->set_interpolation_availability(
+			v_catalog.m_interpolation_available,
+			v_catalog.m_interpolation_unavailable_reason);
 	}
 }
 

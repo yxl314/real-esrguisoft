@@ -145,9 +145,11 @@ VideoSettingsGroup::set_controls_visible(bool v_visible)
 }
 
 void
-VideoSettingsGroup::set_interpolation_available(bool v_available)
+VideoSettingsGroup::set_interpolation_availability(bool v_available,
+												   const QString &v_reason)
 {
 	m_interpolation_available = v_available;
+	m_interpolation_reason = v_reason;
 	// 引擎缺失时回退「关闭」：避免用户带着不可执行的插帧设置开始任务
 	if (!v_available)
 	{
@@ -177,9 +179,13 @@ VideoSettingsGroup::refresh_interpolation_hint()
 	m_interpolation_hint->setVisible(m_controls_visible);
 	if (!m_interpolation_available)
 	{
-		m_interpolation_hint->setText(VideoSettingsGroup::tr(
-			"未检测到 RIFE 插帧引擎（bin/rife/rife-ncnn-vulkan.exe），"
-			"插帧不可用。"));
+		// 原因由 EngineCatalog 提供（引擎未安装 / 权重缺失，含路径）
+		m_interpolation_hint->setText(
+			m_interpolation_reason.isEmpty()
+				? VideoSettingsGroup::tr(
+					  "未检测到 RIFE 插帧引擎，插帧不可用。")
+				: VideoSettingsGroup::tr("插帧不可用：%1")
+					  .arg(m_interpolation_reason));
 		m_interpolation_hint->set_error(true);
 		return;
 	}
