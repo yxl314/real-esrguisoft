@@ -18,6 +18,9 @@ const int K_CONTROL_HEIGHT = 32;
 // 英文条目（H.264 / Balanced 等）均短于中文场景，宽度保持原值
 const int K_ENCODING_WIDTH = 112;
 const int K_QUALITY_WIDTH = 96;
+// 插帧条目「关闭 / 帧率 ×2 / 帧率 ×4」在英文下最长 "Frame rate ×2"
+// （约 90px），加 padding 与箭头预留 24px 后 128 可完整显示。
+const int K_INTERPOLATION_WIDTH = 128;
 
 template <typename T>
 T
@@ -45,10 +48,12 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 									 QString(), QStringLiteral("refresh-cw"),
 									 this)),
 	  m_encoding_row(nullptr), m_quality_row(nullptr),
-	  m_encoding_combo(new QComboBox(this)),
+	  m_interpolation_row(nullptr), m_encoding_combo(new QComboBox(this)),
 	  m_quality_combo(new QComboBox(this)),
+	  m_interpolation_combo(new QComboBox(this)),
 	  m_image_mode_hint(new HintLabel(
 		  VideoSettingsGroup::tr("切换到视频处理后可设置编码与质量"), this)),
+	  m_interpolation_hint(new HintLabel(QString(), this)),
 	  m_controls_visible(false)
 {
 	setProperty("panelName", QStringLiteral("videoSettings"));
@@ -57,7 +62,8 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 
 	m_refresh_btn->setToolTip(VideoSettingsGroup::tr("恢复视频默认设置"));
 	add_header_action(m_refresh_btn);
-	// 只恢复本组的编码格式 / 编码质量，不再触发全局会话重置（F5 才是全局重置）
+	// 只恢复本组的编码格式 / 编码质量 / 插帧，不再触发全局会话重置（F5 才是
+	// 全局重置）
 	connect(m_refresh_btn, &QPushButton::clicked, this,
 			&VideoSettingsGroup::reset_to_defaults);
 
@@ -77,11 +83,30 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 									  m_quality_combo, this);
 	body_layout()->addWidget(m_quality_row);
 
+	// —— 视频插帧（关闭 / 帧率 ×2 / 帧率 ×4）——
+	rebuild_interpolation_items(InterpolationMode::OFF);
+	m_interpolation_combo->setObjectName(
+		QStringLiteral("interpolationCombo"));
+	m_interpolation_combo->setFixedWidth(K_INTERPOLATION_WIDTH);
+	m_interpolation_combo->setFixedHeight(K_CONTROL_HEIGHT);
+	m_interpolation_row
+		= new LabeledWidget(VideoSettingsGroup::tr("视频插帧"),
+							m_interpolation_combo, this);
+	body_layout()->addWidget(m_interpolation_row);
+
+	// 插帧输出帧率语义（视频模式常驻；RIFE 缺失时改为安装提示）
+	m_interpolation_hint->setWordWrap(true);
+	body_layout()->addWidget(m_interpolation_hint);
+
 	m_image_mode_hint->hide();
+	m_image_mode_hint->setWordWrap(true);
 	body_layout()->addWidget(m_image_mode_hint);
 
+	refresh_interpolation_hint();
 	update_tooltips();
 	update_label_widths();
+	// 初始按图片模式渲染：隐藏视频相关行
+	set_controls_visible(false);
 }
 
 VideoEncoding
@@ -96,17 +121,41 @@ VideoSettingsGroup::quality() const
 	return combo_enum_value(m_quality_combo, VideoQuality::BALANCED);
 }
 
+InterpolationMode
+VideoSettingsGroup::interpolation() const
+{
+	return combo_enum_value(m_interpolation_combo, InterpolationMode::OFF);
+}
+
 void
 VideoSettingsGroup::set_controls_visible(bool v_visible)
 {
 	m_controls_visible = v_visible;
 	m_encoding_row->setVisible(v_visible);
 	m_quality_row->setVisible(v_visible);
+	m_interpolation_row->setVisible(v_visible);
 	m_refresh_btn->setVisible(v_visible);
 	m_image_mode_hint->setVisible(!v_visible);
 
 	m_encoding_combo->setEnabled(v_visible);
 	m_quality_combo->setEnabled(v_visible);
+	m_interpolation_combo->setEnabled(v_visible
+									  && m_interpolation_available);
+	refresh_interpolation_hint();
+}
+
+void
+VideoSettingsGroup::set_interpolation_available(bool v_available)
+{
+	m_interpolation_available = v_available;
+	// 引擎缺失时回退「关闭」：避免用户带着不可执行的插帧设置开始任务
+	if (!v_available)
+	{
+		rebuild_interpolation_items(InterpolationMode::OFF);
+	}
+	m_interpolation_combo->setEnabled(m_controls_visible && v_available);
+	refresh_interpolation_hint();
+	update_tooltips();
 }
 
 void
@@ -114,6 +163,29 @@ VideoSettingsGroup::reset_to_defaults()
 {
 	select_combo_enum(m_encoding_combo, VideoEncoding::H264);
 	select_combo_enum(m_quality_combo, VideoQuality::BALANCED);
+	select_combo_enum(m_interpolation_combo, InterpolationMode::OFF);
+}
+
+void
+VideoSettingsGroup::refresh_interpolation_hint()
+{
+	if (m_interpolation_hint == nullptr)
+	{
+		return;
+	}
+	// 图片模式：插帧行整体隐藏，提示也不显示（由 m_image_mode_hint 说明）
+	m_interpolation_hint->setVisible(m_controls_visible);
+	if (!m_interpolation_available)
+	{
+		m_interpolation_hint->setText(VideoSettingsGroup::tr(
+			"未检测到 RIFE 插帧引擎（bin/rife/rife-ncnn-vulkan.exe），"
+			"插帧不可用。"));
+		m_interpolation_hint->set_error(true);
+		return;
+	}
+	m_interpolation_hint->setText(VideoSettingsGroup::tr(
+		"插帧在超分之后执行，输出帧率 = 原帧率 × 倍数。"));
+	m_interpolation_hint->set_error(false);
 }
 
 void
@@ -157,6 +229,27 @@ VideoSettingsGroup::rebuild_quality_items(VideoQuality v_select)
 }
 
 void
+VideoSettingsGroup::rebuild_interpolation_items(InterpolationMode v_select)
+{
+	const QSignalBlocker blocker(m_interpolation_combo);
+	m_interpolation_combo->clear();
+	// 枚举顺序即 UI 顺序：关闭 / 帧率 ×2 / 帧率 ×4
+	const InterpolationMode modes[]
+		= { InterpolationMode::OFF, InterpolationMode::X2,
+			InterpolationMode::X4 };
+	for (const InterpolationMode mode : modes)
+	{
+		m_interpolation_combo->addItem(interpolation_mode_to_string(mode),
+									   static_cast<int>(mode));
+	}
+	select_combo_enum(m_interpolation_combo, v_select);
+	if (m_interpolation_combo->currentIndex() < 0)
+	{
+		m_interpolation_combo->setCurrentIndex(0);
+	}
+}
+
+void
 VideoSettingsGroup::update_tooltips()
 {
 	m_encoding_combo->setToolTip(VideoSettingsGroup::tr(
@@ -165,13 +258,18 @@ VideoSettingsGroup::update_tooltips()
 	// 用 CRF 说明与「快速/均衡/质量」选项一致；旧的 preset 列表
 	// （ultrafast..veryslow）与 UI 选项不对应。
 	m_quality_combo->setToolTip(ToolTips::crf_value());
+	m_interpolation_combo->setToolTip(VideoSettingsGroup::tr(
+		"视频插帧：关闭 / 帧率 ×2 / 帧率 ×4。\n"
+		"输出帧率 = 原帧率 × 倍数，插帧在超分之后执行；\n"
+		"需要 RIFE 插帧引擎（bin/rife/rife-ncnn-vulkan.exe）。"));
 }
 
 void
 VideoSettingsGroup::update_label_widths()
 {
 	int width = LabeledWidget::default_label_width();
-	const LabeledWidget *rows[] = { m_encoding_row, m_quality_row };
+	const LabeledWidget *rows[]
+		= { m_encoding_row, m_quality_row, m_interpolation_row };
 	for (const LabeledWidget *row : rows)
 	{
 		if (row != nullptr && row->label() != nullptr)
@@ -179,7 +277,8 @@ VideoSettingsGroup::update_label_widths()
 			width = qMax(width, row->measure_label_width(row->label()->text()));
 		}
 	}
-	for (LabeledWidget *row : { m_encoding_row, m_quality_row })
+	for (LabeledWidget *row : { m_encoding_row, m_quality_row,
+								m_interpolation_row })
 	{
 		if (row != nullptr)
 		{
@@ -194,6 +293,7 @@ VideoSettingsGroup::retranslate_ui()
 	set_title(VideoSettingsGroup::tr("视频设置"));
 	m_encoding_row->set_label(VideoSettingsGroup::tr("编码格式"));
 	m_quality_row->set_label(VideoSettingsGroup::tr("编码质量"));
+	m_interpolation_row->set_label(VideoSettingsGroup::tr("视频插帧"));
 	m_image_mode_hint->setText(
 		VideoSettingsGroup::tr("切换到视频处理后可设置编码与质量"));
 	m_refresh_btn->setToolTip(VideoSettingsGroup::tr("恢复视频默认设置"));
@@ -203,8 +303,11 @@ VideoSettingsGroup::retranslate_ui()
 		= combo_enum_value(m_encoding_combo, VideoEncoding::H264);
 	const VideoQuality quality
 		= combo_enum_value(m_quality_combo, VideoQuality::BALANCED);
+	const InterpolationMode interpolation
+		= combo_enum_value(m_interpolation_combo, InterpolationMode::OFF);
 	rebuild_encoding_items(encoding);
 	rebuild_quality_items(quality);
+	rebuild_interpolation_items(interpolation);
 
 	// 保持外部设定的可见性 / 可用性（retranslate 只改文案）
 	set_controls_visible(m_controls_visible);
