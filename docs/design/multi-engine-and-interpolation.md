@@ -6,7 +6,7 @@
 
 对标 [video2x](https://github.com/k4yt3x/video2x) 的核心功能：
 
-1. **视频插帧**：RIFE（`rife-ncnn-vulkan`），输出帧率 ×2 / ×4，可与超分叠加。
+1. **视频插帧**：RIFE（`rife-ncnn-vulkan`），输出帧率 ×2 / ×4，是**独立功能**（与超分互斥，不做叠加）。
 2. **多超分模型**：在 Real-ESRGAN 之外接入 Real-CUGAN、waifu2x、RealSR。
 
 ## 2. bin 目录布局
@@ -33,6 +33,8 @@ bin/
   - `m_model_directory`：模型目录（相对引擎目录）
   - `m_supported_scales` / `m_default_scale` / `m_default_noise_level` / `m_supports_tta`
 - `InterpolationMode`：`OFF / X2 / X4`；`interpolation_multiplier()` 返回 1/2/4
+- `VideoProcessingMode`：`UPSCALE / INTERPOLATE`；`video_processing_mode(settings)` 为
+  **互斥判定唯一入口**：插帧 OFF ⇒ UPSCALE（超分），插帧 X2/X4 ⇒ INTERPOLATE（跳过超分）
 - `MediaSettings::m_interpolation`：插帧设置
 
 > 兼容性约束：`model_file_name()` / `model_default_scale()` 对原有三个
@@ -67,22 +69,29 @@ bin/
 
 ## 5. 视频管线（`src/model/videoprocessservice.cpp`）
 
+超分与插帧是**两个独立功能，互斥执行**（一次任务只做其中一种，与 video2x 的功能划分一致）：
+
 ```
-探测 → 拆帧(PNG) → [超分（按所选模型/引擎）] → [插帧（可选）] → 重新编码
-                                                     ↑ 输出帧率 = 原帧率 × 倍数
+UPSCALE（插帧关闭）：  探测 → 拆帧(PNG) → 超分（所选模型/引擎）→ 重新编码
+INTERPOLATE（插帧开启）：探测 → 拆帧(PNG) → 插帧（RIFE）→ 重新编码（不做超分）
+                                              ↑ 输出帧率 = 原帧率 × 倍数，分辨率不变
 ```
 
-- 插帧关闭时：行为与改造前完全一致（SR → 编码）。
-- 插帧开启时：SR 之后执行插帧，编码阶段使用 `frames × multiplier` 的帧率与帧数。
-- 进度分配建议：拆帧 10% / 超分 60% / 插帧 20% / 编码 10%。
+- UPSCALE：行为与改造前完全一致（SR → 编码）。
+- INTERPOLATE：**跳过整个超分阶段**（不校验超分引擎/模型、不生成超分中间目录），
+  编码分辨率 = 源分辨率，编码帧率 = 原帧率 × 倍数，帧数 = 原帧数 × 倍数，时长不变。
+- 进度分配建议：UPSCALE 拆帧 10% / 超分 75% / 编码 15%；
+  INTERPOLATE 拆帧 15% / 插帧 75% / 编码 10%。
 - 取消、暂停、崩溃重试语义与现有一致。
+- RIFE 长序列按 50 帧/批 + 1 帧重叠分批调用（A-8 同类 TDR 加固），批间由 ExeRunner 冷却。
 
 ## 6. 视图 / 控制器
 
 - `BasicSettingsPanel`：模型下拉按引擎分组；只列出 `EngineCatalog::available_models()`
   中的模型（可在末尾提示「未安装引擎」）；缩放下拉按 `ModelDescriptor` 过滤。
-- `VideoSettingsGroup`（或新增卡片）：插帧下拉「关闭 / 帧率 ×2 / 帧率 ×4」，
-  仅视频模式可用；提示输出帧率。
+- `VideoSettingsGroup`（或新增卡片）：「处理方式：超分 / 插帧」二选一（独立功能入口）；
+  插帧模式下隐藏/禁用模型与放大倍数，只展示帧率倍数（×2 / ×4）与
+  「输出帧率 = 原帧率 × N、分辨率不变、插帧模式不做超分」提示。
 - `MainWindow::collect_settings()` 汇总 `MediaSettings::m_interpolation`。
 - i18n：所有新文案走 `tr()`，`retranslate_ui()` 重建条目且保留当前选择。
 
@@ -90,5 +99,7 @@ bin/
 
 - 单元：`tests/test_engines.cpp`（模型表 / 参数矩阵 / 可用性探测）、
   `tests/test_interpolation.cpp`（枚举 / 参数 / 帧数换算）。
-- 集成：视频短片段分别跑「超分」「插帧」「超分+插帧」，校验输出帧率与帧数。
+- 集成：视频短片段分别跑「超分」「插帧」两种模式（互斥），校验输出分辨率 / 帧率 / 帧数 / 时长。
+- 引擎/驱动验证纪律见 `docs/design/agent-verification-rules.md`（子 agent 不运行软件本体与真实引擎）。
 - 双端：Windows（MSYS2 UCRT64 + Qt 6.12）与 Ubuntu（系统 Qt 6.10 + FFmpeg dev）。
+
