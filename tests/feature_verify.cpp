@@ -251,15 +251,22 @@ verify_image(const QString &v_root, const QString &v_output_root,
 // ---------------------------------------------------------------------------
 bool
 verify_video(const QString &v_output_root, const QString &v_temp_dir,
-			 const QString &v_video_path, InterpolationMode v_interpolation,
-			 int v_timeout_ms)
+			 const QString &v_video_path, ModelType v_model,
+			 InterpolationMode v_interpolation, int v_timeout_ms)
 {
 	const int multiplier = interpolation_multiplier(v_interpolation);
 
 	MediaSettings settings;
 	settings.m_kind = MediaKind::VIDEO;
-	settings.m_basic.m_model_type = ModelType::REAL_ESR_ANIMEVIDEOV3;
-	settings.m_basic.m_scale_factor = ScaleFactor::SCALE2X;
+	settings.m_basic.m_model_type = v_model;
+	const ModelDescriptor &video_descriptor = model_descriptor(v_model);
+	const int scale = video_descriptor.m_default_scale;
+	if (!parse_scale(scale, settings.m_basic.m_scale_factor))
+	{
+		std::printf("  ❌ 视频模型 %s 的默认倍数 %d 不受支持\n",
+					qPrintable(model_short_name(v_model)), scale);
+		return false;
+	}
 	settings.m_advanced.m_output_format = OutputFormat::ORIGINAL;
 	settings.m_video_encoding = VideoEncoding::H264;
 	settings.m_video_quality = VideoQuality::BALANCED;
@@ -274,8 +281,9 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 	request.m_temp_directory = v_temp_dir;
 	QDir().mkpath(request.m_output_path);
 
-	std::printf("\n=== 视频：2 倍超分 + 插帧 %s（帧率 ×%d）===\n",
-				qPrintable(interpolation_mode_to_string(v_interpolation)),
+	std::printf("\n=== 视频：%s 超分 + 插帧 %s（帧率 ×%d）===\n",
+				qPrintable(model_short_name(v_model)),
+			qPrintable(interpolation_mode_to_string(v_interpolation)),
 				multiplier);
 	const MediaProbeResult source = MediaProbe::probe(v_video_path);
 	if (!source.m_ok || !source.m_info.m_has_video)
@@ -324,8 +332,8 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 	const bool fps_ok = src.m_frame_rate > 0.0
 						&& qAbs(dst.m_frame_rate - expected_fps)
 							   <= expected_fps * 0.02;
-	const bool dims_ok = dst.m_width == src.m_width * 2
-						 && dst.m_height == src.m_height * 2;
+	const bool dims_ok = dst.m_width == src.m_width * scale
+						 && dst.m_height == src.m_height * scale;
 	const bool duration_ok
 		= qAbs(target.m_info.m_duration_seconds - source.m_info.m_duration_seconds)
 		  <= source.m_info.m_duration_seconds * 0.05 + 0.2;
@@ -362,6 +370,7 @@ main(int argc, char *argv[])
 	QString temp_dir;
 	QString image_model_name = QStringLiteral("real");
 	QString video_path = root + QStringLiteral("/input/video/1.mp4");
+	QString video_model_name = QStringLiteral("anime_video");
 	InterpolationMode interpolation = InterpolationMode::OFF;
 	int video_timeout_ms = 1800000;
 	bool skip_image = false;
@@ -397,6 +406,10 @@ main(int argc, char *argv[])
 		else if (arg == QStringLiteral("--video") && has_value)
 		{
 			video_path = arguments.at(++i);
+		}
+		else if (arg == QStringLiteral("--video-model") && has_value)
+		{
+			video_model_name = arguments.at(++i);
 		}
 		else if (arg == QStringLiteral("--interpolate") && has_value)
 		{
@@ -442,8 +455,16 @@ main(int argc, char *argv[])
 
 	if (!skip_video)
 	{
+		ModelType video_model = ModelType::REAL_ESR_ANIMEVIDEOV3;
+		if (!parse_model(video_model_name, video_model))
+		{
+			std::printf("❌ 未知视频模型短名: %s\n",
+						qPrintable(video_model_name));
+			return 1;
+		}
 		all_ok &= verify_video(output_root + QStringLiteral("/video"), temp_dir,
-							   video_path, interpolation, video_timeout_ms);
+							   video_path, video_model, interpolation,
+							   video_timeout_ms);
 	}
 
 	std::printf("\n%s\n", all_ok ? "全部通过" : "存在失败项");
