@@ -35,6 +35,27 @@ class ImageProcessService : public MediaProcessService
 	explicit ImageProcessService(QObject *v_parent = nullptr);
 	~ImageProcessService() override;
 
+	// 图片链路一次引擎调用：按所选模型归属的引擎族生成可执行文件 / 模型目录 /
+	// 参数。生产路径由 start_engine 使用；同时作为「选模型 → 选引擎」分派的
+	// 可测点（tests/test_engines.cpp 用假 bin 布局验证）。
+	// Real-ESRGAN 保持改造前行为（不前置校验模型文件，既有假引擎回归测试依赖）；
+	// 其余引擎族在引擎 / 模型权重缺失时把可读原因写入 m_error（不启动引擎）。
+	struct EngineInvocation
+	{
+		EngineFamily m_family = EngineFamily::REAL_ESRGAN;
+		QString m_program;
+		QStringList m_arguments;
+		QString m_models_directory;
+		// 非空表示当前模型不可运行（引擎未安装 / 模型权重缺失）的原因
+		QString m_error;
+	};
+	static EngineInvocation
+	engine_invocation(const QString &v_bin_directory,
+					  const MediaSettings &v_settings,
+					  const QString &v_input_path,
+					  const QString &v_output_path,
+					  const QString &v_output_format, bool v_safe_retry);
+
 	bool
 	start(const ProcessRequest &v_request) override;
 	void
@@ -86,6 +107,8 @@ class ImageProcessService : public MediaProcessService
 	begin_batch();
 	void
 	begin_next_batch_file();
+	// 记录本次任务要调用的引擎程序 / 模型目录并启动第一次尝试；
+	// 按所选模型分派引擎族，引擎或模型不可用时立即失败（不启动进程）。
 	void
 	start_engine(const QString &v_input_path, const QString &v_output_path,
 				 const QString &v_output_format);
@@ -168,6 +191,8 @@ class ImageProcessService : public MediaProcessService
 	QString m_engine_input;
 	QString m_engine_output;
 	QString m_engine_format;
+	// 当前引擎族的模型目录（失败提示用：模型缺失时指出具体目录）
+	QString m_engine_models_dir;
 	QStringList m_batch_failed_files;
 	QStringList m_batch_failed_details;
 	// 产物校验快照：批量目录模式=整批；逐文件模式=当前文件
