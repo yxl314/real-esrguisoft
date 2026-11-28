@@ -88,3 +88,40 @@ pwsh -File tools/install-gpu-watchdog.ps1 -Action Uninstall
   或 `gpu-watchdog.log` 是否有每分钟心跳。
 - 已实测：任务注册入 `HKLM\...\Schedule\TaskCache\Tree\RealESRGuiSoft\GpuDriverWatchdog`；
   看门狗进程 PID 在 Session 0 存活并持续写心跳/状态。
+
+## 7. v2：前兆阶段主动恢复（2026-11-28 19 点事故复盘后新增）
+
+### 7.1 事故证据（看门狗日志 + 系统事件）
+
+- 19:02:25 看门狗以 SYSTEM 安装运行；19:10–19:16 日志连续记录 27 次
+  `检测到 nvlddmkm 153 新增 N 条`（累计 2235 → 2297），期间 GPU 探活仍然正常；
+- 19:16:39 系统硬复位（`Kernel-Power 41`，非正常关机），看门狗日志**没有任何
+  “探活失败 / 确认 GPU 挂死 / 开始恢复”记录**；
+- 结论：看门狗**在跑、在告警，但这次没来得及恢复**——旧逻辑要求 `nvidia-smi` 探活失败
+  后再等 15s 确认，而本机在 153 风暴后直接进入整机级卡死/复位，15s 窗口内没走完判定。
+- 教训：本机的 `nvlddmkm 153` 风暴是**比探活失败更早、更可靠的前兆**（两次事故都出现），
+  恢复触发必须提前到前兆阶段。
+
+### 7.2 v2 判定流程
+
+```
+每 5s：探活 nvidia-smi + 统计 nvlddmkm 153 增量（滑动窗口，默认 60s）
+  ├─ 正常且无风暴 → healthy（每分钟心跳）
+  ├─ 153 风暴（60s 内 ≥ 8 条）→ 驱动不稳定前兆：
+  │     ① 立即结束残留引擎进程（主动降载，抢在整机被拖死前）
+  │     ② 观察 HangConfirmSeconds（默认 15s）：速率回落到阈值一半以下 → 解除前兆
+  │     ③ 仍高 → 主动执行恢复（重启 NVIDIA 显示设备），此时 GPU 通常仍可响应，
+  │        风险显著低于等它彻底挂死；成功后 10 分钟冷却，避免恢复风暴
+  └─ 探活失败 → 等 15s 二次确认 → 仍失败 → 恢复（原有逻辑）
+```
+
+新增参数：`-Event153WindowSeconds`（默认 60）、`-Event153Threshold`（默认 8）、
+`-NoProactiveRecovery`（关闭前兆主动恢复，只告警降载）。
+
+### 7.3 v2 验证（模拟 153 风暴，DryRun 演练）
+
+`-DryRun -SimulateEvent153Burst -MaxIterations 10 -IntervalSeconds 1 -HangConfirmSeconds 2 -Event153Threshold 6`
+输出依次为：`驱动不稳定前兆 → 已结束残留引擎进程 0 个 → 153 前兆持续未回落，主动重启 NVIDIA
+显示设备 → [DryRun] 跳过设备操作 → 驱动已恢复 → 冷却期仅告警 → 达到 -MaxIterations 退出`。
+
+`-Once` 健康检查、Windows PowerShell 5.1 兼容与安装器 Preview/Status 仍通过。

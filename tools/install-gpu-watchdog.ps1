@@ -278,8 +278,15 @@ try
 		-Principal $taskPrincipal -Settings $taskSettings -Force | Out-Null
 	Write-InstallLog "已注册计划任务: $TaskPathFull$TaskName"
 
+	$existing = Get-ScheduledTask -TaskName $TaskName -TaskPath $TaskPathFull -ErrorAction SilentlyContinue
+	if ($existing -and $existing.State -eq 'Running')
+	{
+		Stop-ScheduledTask -TaskName $TaskName -TaskPath $TaskPathFull -ErrorAction SilentlyContinue
+		Start-Sleep -Seconds 2
+		Write-InstallLog '已停止旧看门狗进程，准备以新脚本重启'
+	}
 	Start-ScheduledTask -TaskName $TaskName -TaskPath $TaskPathFull
-	Write-InstallLog '已启动看门狗任务（若已运行则忽略）'
+	Write-InstallLog '已启动看门狗任务'
 
 	Start-Sleep -Seconds 3
 	Show-Status

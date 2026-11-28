@@ -30,6 +30,11 @@ param(
 	[int]$IntervalSeconds = 5,
 	[int]$HangConfirmSeconds = 15,
 	[int]$RecoveryCooldownSeconds = 180,
+	[int]$Event153WindowSeconds = 60,
+	[int]$Event153Threshold = 8,
+	[switch]$NoProactiveRecovery,
+	[switch]$SimulateEvent153Burst,
+	[int]$MaxIterations = 0,
 	[string]$LogPath = '',
 	[string]$StatusPath = '',
 	[switch]$DryRun,
@@ -43,6 +48,14 @@ $script:RecoveryAttempts = 0
 $script:SimulatedRecovered = $false
 $script:LastEvent153 = -1
 $script:LastHeartbeat = Get-Date
+$script:Event153Burst = New-Object System.Collections.ArrayList
+$script:Event153Rate = 0
+$script:Degraded = $false
+$script:DegradedSince = $null
+$script:LastProactiveRecoveryAt = [datetime]::MinValue
+$script:LastCooldownWarnAt = [datetime]::MinValue
+$script:Iteration = 0
+$script:SimulatedBurstPerIteration = if ($SimulateEvent153Burst) { 3 } else { 0 }
 
 function Get-DefaultDataDir
 {
@@ -104,6 +117,8 @@ function Write-Status([string]$state, [string]$detail)
 		last_recovery_ok = $script:LastRecoveryOk
 		last_recovery_at = $script:LastRecoveryAt
 		event153_total = $script:LastEvent153
+		event153_rate = $script:Event153Rate
+		degraded = [bool]$script:Degraded
 		dry_run = [bool]$DryRun
 	}
 	try
@@ -371,25 +386,96 @@ if ($Once)
 # 常驻循环
 # ---------------------------------------------------------------------------
 $exitRequested = $false
+$script:Event153Rate = 0
 while (-not $exitRequested)
 {
+		$script:Iteration++
+		if ($MaxIterations -gt 0 -and $script:Iteration -gt $MaxIterations)
+		{
+			Write-Log 'INFO' ("达到 -MaxIterations={0}，测试模式退出" -f $MaxIterations)
+			break
+		}
 	try
 	{
 		$health = Test-GpuHealthy
+		$now = Get-Date
+
+		# ---- nvlddmkm 153 前兆速率（滑动窗口）：本机两次事故都在硬挂前出现 153 风暴 ----
 		$event153 = Get-Event153Count
-		if ($event153 -gt $script:LastEvent153 -and $script:LastEvent153 -ge 0)
+		$delta153 = 0
+		if ($event153 -ge 0 -and $script:LastEvent153 -ge 0)
 		{
-			Write-Log 'WARN' ("检测到 nvlddmkm 153 新增 {0} 条（累计 {1}）" -f ($event153 - $script:LastEvent153), $event153)
-			$script:LastEvent153 = $event153
+			$delta153 = [Math]::Max(0, $event153 - $script:LastEvent153)
 		}
-		elseif ($event153 -ne $script:LastEvent153)
+		if ($delta153 -gt 0)
 		{
-			$script:LastEvent153 = $event153
+			for ($i = 0; $i -lt [Math]::Min($delta153, 200); $i++)
+			{
+				[void]$script:Event153Burst.Add($now)
+			}
+		}
+		if ($event153 -ne $script:LastEvent153) { $script:LastEvent153 = $event153 }
+		if ($script:SimulatedBurstPerIteration -gt 0)
+		{
+			for ($i = 0; $i -lt $script:SimulatedBurstPerIteration; $i++)
+			{
+				[void]$script:Event153Burst.Add($now)
+			}
+		}
+		while ($script:Event153Burst.Count -gt 0 -and ($now - $script:Event153Burst[0]).TotalSeconds -gt $Event153WindowSeconds)
+		{
+			$script:Event153Burst.RemoveAt(0)
+		}
+		$script:Event153Rate = $script:Event153Burst.Count
+
+		# ---- 前兆阶段主动降载 / 恢复（早于 nvidia-smi 探活失败，抢在整机被拖死之前）----
+		if (-not $NoProactiveRecovery -and $script:Event153Rate -ge $Event153Threshold)
+		{
+			if (-not $script:Degraded)
+			{
+				$script:Degraded = $true
+				$script:DegradedSince = $now
+				Write-Log 'ERROR' ("驱动不稳定前兆：{0}s 内 nvlddmkm 153 新增 {1} 条（阈值 {2}）→ 立即结束残留引擎负载" -f
+					$Event153WindowSeconds, $script:Event153Rate, $Event153Threshold)
+				$killed = Stop-EngineProcesses
+				Write-Log 'WARN' ("已结束残留引擎进程 {0} 个；观察 {1}s 是否回落" -f $killed, $HangConfirmSeconds)
+				Write-Status 'degraded' ("153 前兆 {0}/{1}s，已降载" -f $script:Event153Rate, $Event153WindowSeconds)
+			}
+			elseif ($health.Healthy -and $script:DegradedSince -and ($now - $script:DegradedSince).TotalSeconds -ge $HangConfirmSeconds)
+			{
+				if (($now - $script:LastProactiveRecoveryAt).TotalSeconds -ge $RecoveryCooldownSeconds)
+				{
+					Write-Log 'ERROR' '153 前兆持续未回落，主动重启 NVIDIA 显示设备（此时 GPU 仍可响应，风险低于等挂死）'
+					$script:LastProactiveRecoveryAt = $now
+					Write-Status 'recovering' '153 前兆持续，主动恢复'
+					$proactiveOk = Invoke-GpuRecovery
+					$script:Event153Burst.Clear()
+					$script:Event153Rate = 0
+					Write-Status $(if ($proactiveOk) { 'recovered' } else { 'recovery_failed' }) '前兆阶段主动恢复'
+				}
+				else
+				{
+					if (((Get-Date) - $script:LastCooldownWarnAt).TotalSeconds -ge 60)
+					{
+						Write-Log 'WARN' ("153 前兆持续但处于恢复冷却期（{0}s），仅告警（速率 {1}）" -f $RecoveryCooldownSeconds, $script:Event153Rate)
+						$script:LastCooldownWarnAt = Get-Date
+					}
+					Write-Status 'degraded' ("153 前兆持续（冷却期），速率 {0}" -f $script:Event153Rate)
+				}
+				# 保持 degraded：只有速率回落到阈值一半以下才清除状态，避免每轮重复降载
+				$script:DegradedSince = $now
+			}
+		}
+		elseif ($script:Degraded -and $script:Event153Rate -lt [Math]::Max(1, [int]($Event153Threshold / 2)))
+		{
+			Write-Log 'OK' ("驱动前兆已回落（{0}s 内 {1} 条）" -f $Event153WindowSeconds, $script:Event153Rate)
+			$script:Degraded = $false
+			$script:DegradedSince = $null
 		}
 
 		if ($health.Healthy)
 		{
-			Write-Status 'healthy' $health.Detail
+			Write-Status $(if ($script:Degraded) { 'degraded' } else { 'healthy' }) $health.Detail
 			if (((Get-Date) - $script:LastHeartbeat).TotalSeconds -ge 60)
 			{
 				Write-Log 'INFO' ("心跳：{0}" -f $health.Detail)
@@ -399,7 +485,7 @@ while (-not $exitRequested)
 			continue
 		}
 
-		# 疑似挂死 → 15s 二次确认
+		# ---- 探活失败 → 15s 二次确认 → 仍失败则恢复 ----
 		Write-Log 'WARN' ("探活失败：{0}；等待 {1}s 后二次确认" -f $health.Detail, $HangConfirmSeconds)
 		Write-Status 'suspected' $health.Detail
 		Start-Sleep -Seconds $HangConfirmSeconds
@@ -417,6 +503,7 @@ while (-not $exitRequested)
 		$recovered = Invoke-GpuRecovery
 		if ($recovered)
 		{
+			$script:Event153Burst.Clear()
 			Write-Status 'recovered' '恢复成功'
 		}
 		else
