@@ -1734,17 +1734,17 @@ Preview not supported</translation>
         <translation>RIFE v4.6 (General)</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="675"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="678"/>
         <source>RIFE Anime（动漫）</source>
         <translation>RIFE Anime (Anime)</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="683"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="687"/>
         <source>RIFE HD（高清）</source>
         <translation>RIFE HD (HD)</translation>
     </message>
     <message>
-        <location filename="../../src/domain/mediasettings.cpp" line="691"/>
+        <location filename="../../src/domain/mediasettings.cpp" line="696"/>
         <source>RIFE UHD（超高清）</source>
         <translation>RIFE UHD (UHD)</translation>
     </message>
@@ -2490,163 +2490,169 @@ Already processed files are kept</translation>
     <message>
         <location filename="../../src/model/videoprocessservice.cpp" line="409"/>
         <location filename="../../src/model/videoprocessservice.cpp" line="420"/>
-        <location filename="../../src/model/videoprocessservice.cpp" line="466"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="432"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="484"/>
         <source>处理失败: %1</source>
         <translation>Failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="478"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="434"/>
+        <source>插帧模型 %1 仅支持帧率 ×2（该模型不支持自定义输出帧数）；请改用 ×2 或选择 RIFE v4.6</source>
+        <translation>Interpolation model %1 only supports frame rate ×2 (this model does not support custom output frame counts); use ×2 or select RIFE v4.6.</translation>
+    </message>
+    <message>
+        <location filename="../../src/model/videoprocessservice.cpp" line="496"/>
         <source>处理不完整: 成功 %1/%2，失败: %3（%4）</source>
         <translation>Incomplete processing: %1/%2 succeeded, failed: %3 (%4)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="487"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="505"/>
         <source>处理不完整: 成功 %1/%2，失败: %3</source>
         <translation>Incomplete processing: %1/%2 succeeded, failed: %3</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="496"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="514"/>
         <source>处理不完整: 成功 %1/%2</source>
         <translation>Incomplete: %1/%2 succeeded</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="503"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="521"/>
         <source>（%1）</source>
         <translation>(%1)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="514"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="532"/>
         <source>处理完成: 共 %1 个文件</source>
         <translation>Completed: %1 file(s) in total</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="517"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="535"/>
         <source>处理完成</source>
         <translation>Completed</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="576"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="594"/>
         <source>处理失败: 输入路径不是文件夹: %1</source>
         <translation>Failed: input path is not a folder: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="591"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="609"/>
         <source>处理失败: 输入目录中没有找到视频文件</source>
         <translation>Failed: no video files found in the input folder</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="606"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="624"/>
         <source>处理失败: 输入视频不存在: %1</source>
         <translation>Failed: input video not found: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="665"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="683"/>
         <source>当前原生链路暂不支持 GIF 视频输出，请选择 mp4/webm/mkv 等格式</source>
         <translation>GIF video output is not supported by the native pipeline. Choose mp4/webm/mkv, etc.</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="672"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="690"/>
         <source>不支持的视频输出格式: .%1</source>
         <translation>Unsupported video output format: .%1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="689"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="707"/>
         <source>无法创建输出目录: %1</source>
         <translation>Failed to create output folder: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="737"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="755"/>
         <source>视频探测失败: %1</source>
         <translation>Video probe failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="744"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="762"/>
         <source>输入文件中没有视频流</source>
         <translation>No video stream in the input file</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="765"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="783"/>
         <source>无法创建视频处理临时目录根: %1</source>
         <translation>Failed to create video temp directory root: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="774"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="792"/>
         <source>无法创建视频处理临时目录</source>
         <translation>Failed to create video processing temp directory</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="785"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="803"/>
         <source>无法创建拆帧 / 超分临时目录</source>
         <translation>Failed to create frame extraction/upscaling temp directory</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="822"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="840"/>
         <source>拆帧失败: %1</source>
         <translation>Frame extraction failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="836"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="854"/>
         <source>拆帧结果为空（视频无有效帧）</source>
         <translation>Frame extraction produced no frames (video has no valid frames)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1160"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1178"/>
         <source>引擎无法解码帧图片</source>
         <translation>Engine could not decode frame image</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1167"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1185"/>
         <source>引擎无法编码超分帧图片</source>
         <translation>Engine could not encode upscaled frame image</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1179"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1197"/>
         <source>帧超分未完成（应为 %1 帧，实际 %2 帧，退出码 %3）</source>
         <translation>Frame upscaling incomplete (expected %1 frames, got %2, exit code %3)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1228"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1246"/>
         <source>无法创建插帧临时目录: %1</source>
         <translation>Could not create interpolation temporary folder: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1295"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1318"/>
         <source>插帧失败: %1</source>
         <translation>Interpolation failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1304"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1327"/>
         <source>插帧产物帧数不一致（应为 %1 帧，实际 %2 帧）</source>
         <translation>Interpolated frame count mismatch (expected %1 frames, got %2)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1391"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1414"/>
         <source>视频编码失败: %1</source>
         <translation>Video encoding failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1398"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1421"/>
         <source>编码结束但输出文件不存在或为空</source>
         <translation>Encoding finished but output file is missing or empty</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1189"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1207"/>
         <source>引擎崩溃，已用安全参数重试仍失败（%1）</source>
         <translation>Engine crashed; retrying with safe parameters still failed (%1)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="884"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="902"/>
         <source>拆帧结果数量不一致（应为 %1 帧，实际 %2 帧）</source>
         <translation>Frame decode result count mismatch (expected %1 frames, got %2)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="899"/>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1014"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="917"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1032"/>
         <source>无法创建视频帧批处理目录: %1</source>
         <translation>Failed to create video frame batch directory: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1045"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1063"/>
         <source>复制视频帧到批处理目录失败: %1</source>
         <translation>Failed to copy video frames to batch directory: %1</translation>
     </message>
@@ -2654,12 +2660,12 @@ Already processed files are kept</translation>
 <context>
     <name>VideoProcessService</name>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1843"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1866"/>
         <source>处理失败: 视频原生处理组件尚未就绪（媒体基础设施层未接入）</source>
         <translation>Failed: native video processing component is not ready (media layer not integrated)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1629"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1652"/>
         <source>处理失败: 无法投递视频处理任务到工作线程</source>
         <translation>Processing failed: could not dispatch video processing task to the worker thread</translation>
     </message>
@@ -2678,89 +2684,99 @@ Already processed files are kept</translation>
     </message>
     <message>
         <location filename="../../src/view/panels/videosettingsgroup.cpp" line="82"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="603"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="648"/>
         <source>视频设置</source>
         <translation>Video settings</translation>
     </message>
     <message>
         <location filename="../../src/view/panels/videosettingsgroup.cpp" line="96"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="611"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="656"/>
         <source>切换到视频处理后可设置编码与质量</source>
         <translation>Switch to video processing to set encoding and quality</translation>
     </message>
     <message>
         <location filename="../../src/view/panels/videosettingsgroup.cpp" line="105"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="612"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="657"/>
         <source>恢复视频默认设置</source>
         <translation>Restore video defaults</translation>
     </message>
     <message>
         <location filename="../../src/view/panels/videosettingsgroup.cpp" line="119"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="604"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="649"/>
         <source>处理方式</source>
         <translation>Processing mode</translation>
     </message>
     <message>
         <location filename="../../src/view/panels/videosettingsgroup.cpp" line="131"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="605"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="650"/>
         <source>编码格式</source>
         <translation>Encoding</translation>
     </message>
     <message>
         <location filename="../../src/view/panels/videosettingsgroup.cpp" line="139"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="606"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="651"/>
         <source>编码质量</source>
         <translation>Encoding quality</translation>
     </message>
     <message>
         <location filename="../../src/view/panels/videosettingsgroup.cpp" line="148"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="607"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="652"/>
         <source>插帧设置</source>
         <translation>Interpolation settings</translation>
     </message>
     <message>
         <location filename="../../src/view/panels/videosettingsgroup.cpp" line="159"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="608"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="653"/>
         <source>插帧模型</source>
         <translation>Interpolation model</translation>
     </message>
     <message>
         <location filename="../../src/view/panels/videosettingsgroup.cpp" line="171"/>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="609"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="654"/>
         <source>转场阈值</source>
         <translation>Scene change threshold</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="344"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="364"/>
         <source>未检测到 RIFE 插帧引擎，插帧模式不可用。</source>
         <translation>RIFE interpolation engine not found; interpolation mode is unavailable.</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="346"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="366"/>
         <source>插帧模式不可用：%1</source>
         <translation>Interpolation mode unavailable: %1</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="372"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="392"/>
         <source>输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。
 转场阈值 &gt; 0 时，场景切换处不生成插值帧（用前一原始帧替代），帧数 / 帧率 / 时长不变。</source>
         <translation>Output frame rate = source frame rate ×%1; resolution unchanged — interpolation mode does not upscale.
 When scene threshold &gt; 0, no interpolated frames are generated at scene changes (the previous original frame is held); frame count / frame rate / duration stay unchanged.</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="537"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="401"/>
+        <source>当前插帧模型不支持自定义输出帧数，仅支持帧率 ×2。</source>
+        <translation>The selected interpolation model does not support custom output frame counts; only frame rate ×2 is available.</translation>
+    </message>
+    <message>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="498"/>
+        <source>当前插帧模型不支持自定义输出帧数，仅支持帧率 ×2；请改用 ×2 或选择 RIFE v4.6</source>
+        <translation>The selected interpolation model does not support custom output frame counts; only frame rate ×2 is available. Use ×2 or select RIFE v4.6.</translation>
+    </message>
+    <message>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="582"/>
         <source>该插帧模型不可用</source>
         <translation>This interpolation model is unavailable</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="561"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="606"/>
         <source>插帧模型：通用（v4.6）/ 动漫（anime）/ 高清（HD）/ 超高清（UHD）。
 不可用条目已禁用，悬停可查看缺失的模型文件。</source>
         <translation>Interpolation model: General (v4.6) / Anime / HD / UHD.
 Unavailable entries are disabled; hover to see the missing model files.</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="564"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="609"/>
         <source>转场阈值（场景切换检测）：0.00 = 关闭（默认）。
 推荐 0.30～0.40；值越大命中越少。
 相邻帧差异超过阈值的切换处不生成插值帧（用前一原始帧替代），避免鬼影 / 混合帧；帧数 / 帧率 / 时长不变。</source>
@@ -2769,21 +2785,21 @@ Recommended 0.30–0.40; higher values detect fewer scene changes.
 At scene changes where the adjacent-frame difference exceeds the threshold, no interpolated frames are generated (the previous original frame is held), avoiding ghosting / blended frames; frame count / frame rate / duration stay unchanged.</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="548"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="593"/>
         <source>处理方式：超分（提升分辨率）或插帧（提升帧率），两者互斥，一次任务只做其中一种。
 插帧需要 RIFE 插帧引擎（bin/rife/rife-ncnn-vulkan.exe）。</source>
         <translation>Processing mode: upscaling (raises resolution) or interpolation (raises frame rate). They are mutually exclusive — a task performs only one of them.
 Interpolation requires the RIFE engine (bin/rife/rife-ncnn-vulkan.exe).</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="558"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="603"/>
         <source>插帧设置：帧率 ×2 / 帧率 ×4。
 输出帧率 = 原帧率 × 倍数，分辨率不变，不做超分。</source>
         <translation>Interpolation settings: frame rate ×2 / frame rate ×4.
 Output frame rate = source frame rate × multiplier; resolution unchanged — no upscaling.</translation>
     </message>
     <message>
-        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="552"/>
+        <location filename="../../src/view/panels/videosettingsgroup.cpp" line="597"/>
         <source>视频编码格式：H.264 / H.265 / VP9 / AV1，影响输出体积与播放兼容性</source>
         <translation>Video codec: H.264 / H.265 / VP9 / AV1; affects file size and playback compatibility</translation>
     </message>
