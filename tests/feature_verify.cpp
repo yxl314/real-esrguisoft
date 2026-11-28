@@ -10,6 +10,8 @@
 //   resr_feature_verify [--out <输出根目录>] [--temp <临时目录>]
 //                       [--image-model <模型短名>] [--skip-image]
 //                       [--video <视频路径>] [--interpolate <off|x2|x4>]
+//                       [--interp-model <rife-v4.6|rife-anime|rife-hd|rife-uhd>]
+//                       [--scene-threshold <0.00-1.00>]
 //                       [--video-timeout <毫秒>]
 //
 // 模型短名取自 model_short_name()：real / anime / anime_video /
@@ -257,7 +259,8 @@ verify_image(const QString &v_root, const QString &v_output_root,
 bool
 verify_video(const QString &v_output_root, const QString &v_temp_dir,
 			 const QString &v_video_path, ModelType v_model,
-			 InterpolationMode v_interpolation, int v_timeout_ms)
+			 InterpolationMode v_interpolation, InterpolationModel v_interp_model,
+			 double v_scene_threshold, int v_timeout_ms)
 {
 	const int multiplier = interpolation_multiplier(v_interpolation);
 
@@ -265,6 +268,8 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 	settings.m_kind = MediaKind::VIDEO;
 	settings.m_basic.m_model_type = v_model;
 	settings.m_interpolation.m_mode = v_interpolation;
+	settings.m_interpolation.m_model = v_interp_model;
+	settings.m_interpolation.m_scene_threshold = clamp_scene_threshold(v_scene_threshold);
 
 	// 互斥语义以 domain 契约为准：插帧开启 ⇒ INTERPOLATE（跳过超分）。
 	const bool interpolation_only
@@ -296,9 +301,11 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 
 	if (interpolation_only)
 	{
-		std::printf("\n=== 视频：插帧模式（不做超分）%s，帧率 ×%d ===\n",
+		std::printf("\n=== 视频：插帧模式（不做超分）%s，帧率 ×%d，模型=%s，转场阈值=%.2f ===\n",
 					qPrintable(interpolation_mode_to_string(v_interpolation)),
-					multiplier);
+					multiplier,
+					qPrintable(interpolation_model_to_token(v_interp_model)),
+					settings.m_interpolation.m_scene_threshold);
 	}
 	else
 	{
@@ -396,6 +403,8 @@ main(int argc, char *argv[])
 	QString video_path = root + QStringLiteral("/input/video/1.mp4");
 	QString video_model_name = QStringLiteral("anime_video");
 	InterpolationMode interpolation = InterpolationMode::OFF;
+	InterpolationModel interpolation_model = InterpolationModel::RIFE_V46;
+	double scene_threshold = 0.0;
 	int video_timeout_ms = 1800000;
 	bool skip_image = false;
 	bool skip_video = false;
@@ -439,6 +448,15 @@ main(int argc, char *argv[])
 		{
 			interpolation = string_to_interpolation_mode(arguments.at(++i));
 		}
+		else if (arg == QStringLiteral("--interp-model") && has_value)
+		{
+			interpolation_model
+				= interpolation_model_from_token(arguments.at(++i));
+		}
+		else if (arg == QStringLiteral("--scene-threshold") && has_value)
+		{
+			scene_threshold = arguments.at(++i).toDouble();
+		}
 		else if (arg == QStringLiteral("--video-timeout") && has_value)
 		{
 			video_timeout_ms = arguments.at(++i).toInt();
@@ -457,6 +475,10 @@ main(int argc, char *argv[])
 	out << "临时目录:   " << temp_dir << "\n";
 	out << "视频源:     " << video_path << "\n";
 	out << "插帧模式:   " << interpolation_mode_to_string(interpolation)
+		<< "\n";
+	out << "插帧模型:   " << interpolation_model_to_token(interpolation_model)
+		<< "\n";
+	out << "转场阈值:   " << QString::number(clamp_scene_threshold(scene_threshold), 'f', 2)
 		<< "\n";
 	out.flush();
 	reset_dir(output_root);
@@ -488,9 +510,12 @@ main(int argc, char *argv[])
 		}
 		all_ok &= verify_video(output_root + QStringLiteral("/video"), temp_dir,
 							   video_path, video_model, interpolation,
+							   interpolation_model, scene_threshold,
 							   video_timeout_ms);
 	}
 
 	std::printf("\n%s\n", all_ok ? "全部通过" : "存在失败项");
 	return all_ok ? 0 : 1;
 }
+
+

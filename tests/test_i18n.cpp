@@ -390,7 +390,13 @@ LanguageManagerTest::processing_mode_ui_texts_translated()
 		QStringLiteral("超分"),
 		QStringLiteral("插帧"),
 		QStringLiteral("插帧设置"),
-		QStringLiteral("输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。"),
+		QStringLiteral("输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。\n"
+					   "转场阈值 &gt; 0 时，场景切换处不生成插值帧（用前一原始帧替代），"
+					   "帧数 / 帧率 / 时长不变。"),
+		QStringLiteral("插帧模型"),
+		QStringLiteral("转场阈值"),
+		QStringLiteral("RIFE v4.6（通用）"),
+		QStringLiteral("该插帧模型不可用"),
 		QStringLiteral(
 			"插帧模式不做超分，分辨率不变；模型与放大倍数仅在超分模式使用。"),
 		QStringLiteral("未检测到 RIFE 插帧引擎，插帧模式不可用。"),
@@ -552,3 +558,4 @@ LanguageManagerTest::translation_deferral_applies_after_worker_scope()
 QTEST_GUILESS_MAIN(LanguageManagerTest)
 
 #include "test_i18n.moc"
+
