@@ -341,34 +341,77 @@ namespace
 // 静态模型描述表：UI 枚举、命令行参数、倍数合法性都从这里来。
 // 注意：前三个 Real-ESRGAN 模型保持原有行为不变（-n / models 目录 / 倍数），
 // 以免破坏既有配置与测试。
-const QList<ModelDescriptor> &model_descriptor_table()
+const QList<ModelDescriptor> &
+model_descriptor_table()
 {
 	static const QList<ModelDescriptor> table = {
 		// --- Real-ESRGAN ---
-		{ ModelType::REAL_ESRGAN_X4PLUS, EngineFamily::REAL_ESRGAN,
-		  QStringLiteral("realesrgan-x4plus"), QStringLiteral("models"),
-		  { 4 }, 4, -1, true, false },
-		{ ModelType::REAL_ESRGAN_X4PLUS_ANIME, EngineFamily::REAL_ESRGAN,
-		  QStringLiteral("realesrgan-x4plus-anime"), QStringLiteral("models"),
-		  { 4 }, 4, -1, true, true },
-		{ ModelType::REAL_ESR_ANIMEVIDEOV3, EngineFamily::REAL_ESRGAN,
-		  QStringLiteral("realesr-animevideov3"), QStringLiteral("models"),
-		  { 2, 3, 4 }, 2, -1, true, true },
+		{ ModelType::REAL_ESRGAN_X4PLUS,
+		  EngineFamily::REAL_ESRGAN,
+		  QStringLiteral("realesrgan-x4plus"),
+		  QStringLiteral("models"),
+		  { 4 },
+		  4,
+		  -1,
+		  true,
+		  false },
+		{ ModelType::REAL_ESRGAN_X4PLUS_ANIME,
+		  EngineFamily::REAL_ESRGAN,
+		  QStringLiteral("realesrgan-x4plus-anime"),
+		  QStringLiteral("models"),
+		  { 4 },
+		  4,
+		  -1,
+		  true,
+		  true },
+		{ ModelType::REAL_ESR_ANIMEVIDEOV3,
+		  EngineFamily::REAL_ESRGAN,
+		  QStringLiteral("realesr-animevideov3"),
+		  QStringLiteral("models"),
+		  { 2, 3, 4 },
+		  2,
+		  -1,
+		  true,
+		  true },
 		// --- Real-CUGAN（-n 为降噪等级，-s 支持 2/3/4）---
-		{ ModelType::REALCUGAN_SE, EngineFamily::REAL_CUGAN,
-		  QStringLiteral("models-se"), QStringLiteral("models-se"),
-		  { 2, 3, 4 }, 2, 0, true, true },
-		{ ModelType::REALCUGAN_PRO, EngineFamily::REAL_CUGAN,
-		  QStringLiteral("models-pro"), QStringLiteral("models-pro"),
-		  { 2, 3 }, 2, 0, true, true },
+		{ ModelType::REALCUGAN_SE,
+		  EngineFamily::REAL_CUGAN,
+		  QStringLiteral("models-se"),
+		  QStringLiteral("models-se"),
+		  { 2, 3, 4 },
+		  2,
+		  0,
+		  true,
+		  true },
+		{ ModelType::REALCUGAN_PRO,
+		  EngineFamily::REAL_CUGAN,
+		  QStringLiteral("models-pro"),
+		  QStringLiteral("models-pro"),
+		  { 2, 3 },
+		  2,
+		  0,
+		  true,
+		  true },
 		// --- waifu2x（-n 为降噪等级，-s 支持 1/2/4/8/16/32；本项目只暴露 2 倍）---
-		{ ModelType::WAIFU2X_CUNET, EngineFamily::WAIFU2X,
-		  QStringLiteral("models-cunet"), QStringLiteral("models-cunet"),
-		  { 2 }, 2, 0, true, true },
+		{ ModelType::WAIFU2X_CUNET,
+		  EngineFamily::WAIFU2X,
+		  QStringLiteral("models-cunet"),
+		  QStringLiteral("models-cunet"),
+		  { 2 },
+		  2,
+		  0,
+		  true,
+		  true },
 		// --- RealSR（固定 4 倍，无 -n）---
-		{ ModelType::REALSR_X4, EngineFamily::REAL_SR,
-		  QStringLiteral("models-DF2K"), QStringLiteral("models-DF2K"),
-		  { 4 }, 4, -1, true, false },
+		{ ModelType::REALSR_X4,
+		  EngineFamily::REAL_SR,
+		  QStringLiteral("models-DF2K"),
+		  QStringLiteral("models-DF2K"),
+		  { 4 },
+		  4,
+		  -1,
+		  true,
+		  false },
 	};
 	return table;
 }
@@ -436,7 +479,8 @@ EngineFamily
 string_to_engine_family(const QString &v_str)
 {
 	const QString text = v_str.trimmed().toLower();
-	if (text == QStringLiteral("realcugan") || text == QStringLiteral("real_cugan"))
+	if (text == QStringLiteral("realcugan")
+		|| text == QStringLiteral("real_cugan"))
 	{
 		return EngineFamily::REAL_CUGAN;
 	}

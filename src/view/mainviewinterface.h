@@ -101,47 +101,37 @@ class IMainView : public QWidget
 	// 为目录内的有效文件数）
 	virtual void
 	set_input_selection(const QString &v_path, int v_valid_file_count,
-						bool v_is_directory)
-		= 0;
+						bool v_is_directory) = 0;
 	virtual void
-	clear_input_selection()
-		= 0;
+	clear_input_selection() = 0;
 
 	// 输出路径变化
 	virtual void
-	set_output_path(const QString &v_path)
-		= 0;
+	set_output_path(const QString &v_path) = 0;
 	virtual void
-	clear_output()
-		= 0;
+	clear_output() = 0;
 	virtual void
-	show_output_preview(const QString &v_output_path)
-		= 0;
+	show_output_preview(const QString &v_output_path) = 0;
 
 	// 处理状态快照渲染（进度 / 详情 / 状态栏 / 当前文件）
 	virtual void
-	apply_status(const ProcessStatus &v_status)
-		= 0;
+	apply_status(const ProcessStatus &v_status) = 0;
 
 	// 仅更新进度详情文案（如选中目录后显示「第0个/共N个」），不动进度条
 	virtual void
-	set_progress_detail(int v_current, int v_total, int v_percent)
-		= 0;
+	set_progress_detail(int v_current, int v_total, int v_percent) = 0;
 
 	// 操作按钮可用状态
 	virtual void
-	apply_control_state(const ControlState &v_state)
-		= 0;
+	apply_control_state(const ControlState &v_state) = 0;
 
 	// 恢复默认设置
 	virtual void
-	reset_to_defaults()
-		= 0;
+	reset_to_defaults() = 0;
 
 	// 真正关闭窗口（控制器完成确认 / 停止任务后调用；closeEvent 会放行）
 	virtual void
-	force_close()
-		= 0;
+	force_close() = 0;
 
 	// 设置页：超分引擎当前生效位置
 	//   v_effective_executable：当前实际使用的引擎可执行文件路径
@@ -150,28 +140,23 @@ class IMainView : public QWidget
 	virtual void
 	apply_engine_path_info(const QString &v_effective_executable,
 						   const QString &v_configured_path,
-						   const QString &v_status_text)
-		= 0;
+						   const QString &v_status_text) = 0;
 
 	// 多引擎 / 插帧可用性（控制器按当前 bin 目录探测后下发）：
 	// 视图只按 EngineCatalogInfo 渲染，不自行探测文件系统（探测语义统一在
 	// EngineCatalog，见 docs/design/engines.md §5）。
 	virtual void
-	apply_engine_catalog(const EngineCatalogInfo &v_catalog)
-		= 0;
+	apply_engine_catalog(const EngineCatalogInfo &v_catalog) = 0;
 
 	// 从界面收集当前标量设置（不含输入输出路径 —— 路径由控制器会话管理）
 	virtual MediaSettings
-	collect_settings() const
-		= 0;
+	collect_settings() const = 0;
 
 	// 读取界面当前状态（供控制器会话使用）
 	virtual bool
-	is_video_mode() const
-		= 0;
+	is_video_mode() const = 0;
 	virtual bool
-	is_batch_mode() const
-		= 0;
+	is_batch_mode() const = 0;
 };
 
 #endif // MAINVIEWINTERFACE_H

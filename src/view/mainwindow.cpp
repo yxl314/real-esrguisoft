@@ -869,84 +869,71 @@ MainWindow::apply_debug_hooks()
 	const QString debug_language_switch
 		= qEnvironmentVariable("RESR_UI_LANG_SWITCH").trimmed().toLower();
 	if (!debug_image_type.isEmpty() || !debug_model.isEmpty()
-		|| !debug_interpolation.isEmpty()
-		|| !debug_language_switch.isEmpty())
+		|| !debug_interpolation.isEmpty() || !debug_language_switch.isEmpty())
 	{
-		QTimer::singleShot(0, this,
-						   [this, debug_image_type, debug_model,
-							debug_interpolation, debug_language_switch]()
-						   {
-							   QComboBox *image_type_combo
-								   = findChild<QComboBox *>(
-									   QStringLiteral("basicImageTypeCombo"));
-							   if (image_type_combo != nullptr
-								   && !debug_image_type.isEmpty())
-							   {
-								   const ImageType image_type
-									   = debug_image_type
-												 == QStringLiteral("anime")
-											 ? ImageType::ANIME_IMAGE
-											 : ImageType::REAL_IMAGE;
-								   const int index = image_type_combo->findData(
-									   static_cast<int>(image_type));
-								   if (index >= 0)
-								   {
-									   image_type_combo->setCurrentIndex(index);
-								   }
-							   }
-							   QComboBox *model_combo = findChild<QComboBox *>(
-								   QStringLiteral("basicModelCombo"));
-							   if (model_combo != nullptr
-								   && !debug_model.isEmpty())
-							   {
-								   for (int i = 0; i < model_combo->count(); ++i)
-								   {
-									   if (model_combo->itemData(i).isValid()
-										   && model_combo->itemText(i)
-												  == debug_model)
-									   {
-										   model_combo->setCurrentIndex(i);
-										   break;
-									   }
-								   }
-							   }
-							   QComboBox *interpolation_combo
-								   = findChild<QComboBox *>(QStringLiteral(
-									   "interpolationCombo"));
-							   if (interpolation_combo != nullptr
-								   && !debug_interpolation.isEmpty())
-							   {
-								   InterpolationMode mode
-									   = InterpolationMode::OFF;
-								   if (debug_interpolation
-									   == QStringLiteral("x2"))
-								   {
-									   mode = InterpolationMode::X2;
-								   }
-								   else if (debug_interpolation
-											== QStringLiteral("x4"))
-								   {
-									   mode = InterpolationMode::X4;
-								   }
-								   const int index
-									   = interpolation_combo->findData(
-										   static_cast<int>(mode));
-								   if (index >= 0)
-								   {
-									   interpolation_combo->setCurrentIndex(
-										   index);
-								   }
-							   }
-							   if (!debug_language_switch.isEmpty())
-							   {
-								   LanguageManager::instance().set_language(
-									   debug_language_switch
-												   == QStringLiteral("en")
-										   ? LanguageManager::Language::EN
-										   : LanguageManager::Language::
-												 ZH_CN);
-							   }
-						   });
+		QTimer::singleShot(
+			0, this,
+			[this, debug_image_type, debug_model, debug_interpolation,
+			 debug_language_switch]()
+			{
+				QComboBox *image_type_combo = findChild<QComboBox *>(
+					QStringLiteral("basicImageTypeCombo"));
+				if (image_type_combo != nullptr && !debug_image_type.isEmpty())
+				{
+					const ImageType image_type
+						= debug_image_type == QStringLiteral("anime")
+							  ? ImageType::ANIME_IMAGE
+							  : ImageType::REAL_IMAGE;
+					const int index = image_type_combo->findData(
+						static_cast<int>(image_type));
+					if (index >= 0)
+					{
+						image_type_combo->setCurrentIndex(index);
+					}
+				}
+				QComboBox *model_combo
+					= findChild<QComboBox *>(QStringLiteral("basicModelCombo"));
+				if (model_combo != nullptr && !debug_model.isEmpty())
+				{
+					for (int i = 0; i < model_combo->count(); ++i)
+					{
+						if (model_combo->itemData(i).isValid()
+							&& model_combo->itemText(i) == debug_model)
+						{
+							model_combo->setCurrentIndex(i);
+							break;
+						}
+					}
+				}
+				QComboBox *interpolation_combo = findChild<QComboBox *>(
+					QStringLiteral("interpolationCombo"));
+				if (interpolation_combo != nullptr
+					&& !debug_interpolation.isEmpty())
+				{
+					InterpolationMode mode = InterpolationMode::OFF;
+					if (debug_interpolation == QStringLiteral("x2"))
+					{
+						mode = InterpolationMode::X2;
+					}
+					else if (debug_interpolation == QStringLiteral("x4"))
+					{
+						mode = InterpolationMode::X4;
+					}
+					const int index
+						= interpolation_combo->findData(static_cast<int>(mode));
+					if (index >= 0)
+					{
+						interpolation_combo->setCurrentIndex(index);
+					}
+				}
+				if (!debug_language_switch.isEmpty())
+				{
+					LanguageManager::instance().set_language(
+						debug_language_switch == QStringLiteral("en")
+							? LanguageManager::Language::EN
+							: LanguageManager::Language::ZH_CN);
+				}
+			});
 	}
 
 	// 视觉回归钩子：RESR_UI_SHOT 指定路径时，离屏渲染当前界面后退出（见下方说明）。
@@ -1090,8 +1077,7 @@ MainWindow::apply_debug_hooks()
 						   << static_cast<int>(settings.m_basic.m_scale_factor)
 						   << "\n";
 					stream << "interpolation_mode="
-						   << static_cast<int>(
-								  settings.m_interpolation.m_mode)
+						   << static_cast<int>(settings.m_interpolation.m_mode)
 						   << " multiplier="
 						   << interpolation_multiplier(
 								  settings.m_interpolation.m_mode)
@@ -1115,8 +1101,8 @@ MainWindow::apply_debug_hooks()
 			QComboBox *popup_combo = nullptr;
 			if (show_model_popup)
 			{
-				popup_combo = findChild<QComboBox *>(
-					QStringLiteral("basicModelCombo"));
+				popup_combo
+					= findChild<QComboBox *>(QStringLiteral("basicModelCombo"));
 				if (popup_combo != nullptr && popup_combo->isVisible())
 				{
 					popup_combo->showPopup();
@@ -1126,10 +1112,9 @@ MainWindow::apply_debug_hooks()
 					}
 					// 弹出容器是 combo 的子窗口（Qt::Popup）；窗口未激活时
 					// activePopupWidget() 为空，这里用视图的 window() 取。
-					QWidget *popup
-						= popup_combo->view() != nullptr
-							  ? popup_combo->view()->window()
-							  : QApplication::activePopupWidget();
+					QWidget *popup = popup_combo->view() != nullptr
+										 ? popup_combo->view()->window()
+										 : QApplication::activePopupWidget();
 					if (popup != nullptr && !popup->size().isEmpty())
 					{
 						model_popup = popup;
@@ -2032,10 +2017,9 @@ MainWindow::collect_settings() const
 	settings.m_video_quality = m_video_settings->quality();
 	// 插帧仅视频模式有效：图片模式即使视频设置卡保留了上次选择也按关闭汇总，
 	// 避免图片任务误带插帧设置（控制器侧还会再兜底归一化一次）。
-	settings.m_interpolation.m_mode
-		= (settings.m_kind == MediaKind::VIDEO)
-			  ? m_video_settings->interpolation()
-			  : InterpolationMode::OFF;
+	settings.m_interpolation.m_mode = (settings.m_kind == MediaKind::VIDEO)
+										  ? m_video_settings->interpolation()
+										  : InterpolationMode::OFF;
 	return settings;
 }
 

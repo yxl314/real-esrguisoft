@@ -31,8 +31,8 @@ namespace EngineCatalog
 struct EngineStatus
 {
 	EngineFamily m_family = EngineFamily::REAL_ESRGAN;
-	QString m_executable;	// bin/<family>/<engine>-ncnn-vulkan.exe
-	QString m_models_root;	// bin/<family>
+	QString m_executable;  // bin/<family>/<engine>-ncnn-vulkan.exe
+	QString m_models_root; // bin/<family>
 	bool m_installed = false;
 	// 该引擎下可用的模型（引擎未安装或权重缺失时为空）
 	QList<ModelType> m_models;

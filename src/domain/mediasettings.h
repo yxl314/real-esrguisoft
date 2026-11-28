@@ -290,7 +290,6 @@ interpolation_multiplier(InterpolationMode v_mode);
 QString
 interpolation_model_directory();
 
-
 // 输出格式对应的文件扩展名（"原格式" 返回空串表示沿用输入格式）
 QString
 output_format_extension(OutputFormat v_format);

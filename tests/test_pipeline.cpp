@@ -337,9 +337,8 @@ make_fake_engine_bin(const QString &v_root)
 		"cp \"$in\" \"$out\"\n"
 		"exit 0\n");
 	const QString exe = path_in_dir(
-		bin,
-		QStringLiteral("realesrgan/")
-			+ engine_executable_name(EngineFamily::REAL_ESRGAN));
+		bin, QStringLiteral("realesrgan/")
+				 + engine_executable_name(EngineFamily::REAL_ESRGAN));
 	QFile file(exe);
 	if (!file.open(QIODevice::WriteOnly))
 	{
@@ -1503,9 +1502,8 @@ PipelineTest::image_engine_crash_retry()
 		QFAIL("无法创建假引擎目录布局");
 	}
 	const QString engine_path = path_in_dir(
-		bin,
-		QStringLiteral("realesrgan/")
-			+ engine_executable_name(EngineFamily::REAL_ESRGAN));
+		bin, QStringLiteral("realesrgan/")
+				 + engine_executable_name(EngineFamily::REAL_ESRGAN));
 	QVERIFY2(QFile::copy(helper_exe, engine_path), "复制假引擎失败");
 
 	const QString input_file = project_root() + QStringLiteral("/input/3.jpg");

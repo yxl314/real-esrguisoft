@@ -85,13 +85,11 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 
 	// —— 视频插帧（关闭 / 帧率 ×2 / 帧率 ×4）——
 	rebuild_interpolation_items(InterpolationMode::OFF);
-	m_interpolation_combo->setObjectName(
-		QStringLiteral("interpolationCombo"));
+	m_interpolation_combo->setObjectName(QStringLiteral("interpolationCombo"));
 	m_interpolation_combo->setFixedWidth(K_INTERPOLATION_WIDTH);
 	m_interpolation_combo->setFixedHeight(K_CONTROL_HEIGHT);
-	m_interpolation_row
-		= new LabeledWidget(VideoSettingsGroup::tr("视频插帧"),
-							m_interpolation_combo, this);
+	m_interpolation_row = new LabeledWidget(VideoSettingsGroup::tr("视频插帧"),
+											m_interpolation_combo, this);
 	body_layout()->addWidget(m_interpolation_row);
 
 	// 插帧输出帧率语义（视频模式常驻；RIFE 缺失时改为安装提示）
@@ -139,8 +137,7 @@ VideoSettingsGroup::set_controls_visible(bool v_visible)
 
 	m_encoding_combo->setEnabled(v_visible);
 	m_quality_combo->setEnabled(v_visible);
-	m_interpolation_combo->setEnabled(v_visible
-									  && m_interpolation_available);
+	m_interpolation_combo->setEnabled(v_visible && m_interpolation_available);
 	refresh_interpolation_hint();
 }
 
@@ -182,8 +179,7 @@ VideoSettingsGroup::refresh_interpolation_hint()
 		// 原因由 EngineCatalog 提供（引擎未安装 / 权重缺失，含路径）
 		m_interpolation_hint->setText(
 			m_interpolation_reason.isEmpty()
-				? VideoSettingsGroup::tr(
-					  "未检测到 RIFE 插帧引擎，插帧不可用。")
+				? VideoSettingsGroup::tr("未检测到 RIFE 插帧引擎，插帧不可用。")
 				: VideoSettingsGroup::tr("插帧不可用：%1")
 					  .arg(m_interpolation_reason));
 		m_interpolation_hint->set_error(true);
@@ -283,8 +279,8 @@ VideoSettingsGroup::update_label_widths()
 			width = qMax(width, row->measure_label_width(row->label()->text()));
 		}
 	}
-	for (LabeledWidget *row : { m_encoding_row, m_quality_row,
-								m_interpolation_row })
+	for (LabeledWidget *row :
+		 { m_encoding_row, m_quality_row, m_interpolation_row })
 	{
 		if (row != nullptr)
 		{

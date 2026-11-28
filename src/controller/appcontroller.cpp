@@ -579,15 +579,15 @@ AppController::on_start_requested()
 	// 「界面选择与实际执行不一致」类问题（多引擎 / 插帧任务状态可见性）。
 	const ModelDescriptor &descriptor
 		= model_descriptor(request.m_settings.m_basic.m_model_type);
-	const int interpolation_multiplier_value = interpolation_multiplier(
-		request.m_settings.m_interpolation.m_mode);
+	const int interpolation_multiplier_value
+		= interpolation_multiplier(request.m_settings.m_interpolation.m_mode);
 	LOG_INFO(QStringLiteral("Task settings: kind=%1, engine=%2, model=%3, "
 							"scale=%4x, interpolation=x%5")
 				 .arg(media_kind_token(request.m_kind),
 					  engine_family_name(descriptor.m_engine),
 					  descriptor.m_engine_model)
 				 .arg(scale_factor_multiplier(
-						 request.m_settings.m_basic.m_scale_factor))
+					 request.m_settings.m_basic.m_scale_factor))
 				 .arg(interpolation_multiplier_value));
 }
 
@@ -919,8 +919,7 @@ AppController::validate_start_request(const MediaSettings &v_settings,
 	// 模型同样按权重文件探测（与模型层前置校验同一来源，避免拆帧后白跑）。
 	const ModelType model_type = v_settings.m_basic.m_model_type;
 	const int requested_scale = ExeCommand::model_effective_scale(
-		model_type,
-		scale_factor_multiplier(v_settings.m_basic.m_scale_factor));
+		model_type, scale_factor_multiplier(v_settings.m_basic.m_scale_factor));
 	const QString model_reason = EngineCatalog::model_unavailable_reason(
 		bin_directory, model_type, requested_scale);
 	if (!model_reason.isEmpty())
@@ -942,7 +941,7 @@ AppController::validate_start_request(const MediaSettings &v_settings,
 			*v_error = tr("已选择帧率 ×%1 插帧，但插帧不可用：%2。\n"
 						  "请安装 RIFE 插帧引擎，或把「视频插帧」改为关闭")
 						   .arg(interpolation_multiplier(
-									v_settings.m_interpolation.m_mode))
+							   v_settings.m_interpolation.m_mode))
 						   .arg(interpolation_reason);
 			return false;
 		}

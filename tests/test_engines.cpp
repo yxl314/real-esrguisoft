@@ -48,11 +48,14 @@ write_stub_file(const QString &v_path)
 // 在临时 bin 布局下伪造某个模型在指定倍数的权重（.param + .bin）。
 // 文件名由 ExeCommand::model_weight_stem 推导，与引擎实际加载规则一致。
 bool
-make_fake_model_weights(const QString &v_bin_root, ModelType v_model, int v_scale)
+make_fake_model_weights(const QString &v_bin_root, ModelType v_model,
+						int v_scale)
 {
-	const QString models_dir = ExeCommand::models_directory(v_bin_root, v_model);
+	const QString models_dir
+		= ExeCommand::models_directory(v_bin_root, v_model);
 	const QString stem = ExeCommand::model_weight_stem(v_model, v_scale);
-	return write_stub_file(QDir(models_dir).filePath(stem + QStringLiteral(".param")))
+	return write_stub_file(
+			   QDir(models_dir).filePath(stem + QStringLiteral(".param")))
 		   && write_stub_file(
 			   QDir(models_dir).filePath(stem + QStringLiteral(".bin")));
 }
@@ -69,8 +72,8 @@ make_fake_engine_layout(const QString &v_bin_root, EngineFamily v_family)
 	}
 	if (v_family == EngineFamily::RIFE)
 	{
-		const QString model_dir = QDir(info.m_directory)
-									  .filePath(interpolation_model_directory());
+		const QString model_dir
+			= QDir(info.m_directory).filePath(interpolation_model_directory());
 		return write_stub_file(
 				   QDir(model_dir).filePath(QStringLiteral("flownet.param")))
 			   && write_stub_file(
@@ -208,8 +211,8 @@ EngineCatalogTest::model_descriptor_table_covers_all_models()
 		QVERIFY(!descriptor.m_engine_model.isEmpty());
 		QVERIFY(!descriptor.m_model_directory.isEmpty());
 		QVERIFY(!descriptor.m_supported_scales.isEmpty());
-		QVERIFY(descriptor.m_supported_scales.contains(
-			descriptor.m_default_scale));
+		QVERIFY(
+			descriptor.m_supported_scales.contains(descriptor.m_default_scale));
 		// 命令行 -n 用的模型名与领域旧接口必须一致（既有配置兼容）
 		QCOMPARE(model_file_name(model), descriptor.m_engine_model);
 		// 只有 realcugan / waifu2x 支持 -n 降噪等级，其余模型表固定 -1（不支持）
@@ -235,7 +238,8 @@ EngineCatalogTest::model_descriptor_table_covers_all_models()
 	QCOMPARE(model_default_scale(ModelType::REAL_ESR_ANIMEVIDEOV3), 2);
 
 	// 越界 / 未知枚举回退到第一个模型描述（UI 历史配置兜底）
-	const ModelDescriptor &fallback = model_descriptor(static_cast<ModelType>(999));
+	const ModelDescriptor &fallback
+		= model_descriptor(static_cast<ModelType>(999));
 	QCOMPARE(fallback.m_type, ModelType::REAL_ESRGAN_X4PLUS);
 }
 
@@ -248,7 +252,8 @@ EngineCatalogTest::engine_family_mapping()
 			 QStringLiteral("realcugan"));
 	QCOMPARE(engine_family_name(EngineFamily::WAIFU2X),
 			 QStringLiteral("waifu2x"));
-	QCOMPARE(engine_family_name(EngineFamily::REAL_SR), QStringLiteral("realsr"));
+	QCOMPARE(engine_family_name(EngineFamily::REAL_SR),
+			 QStringLiteral("realsr"));
 	QCOMPARE(engine_family_name(EngineFamily::RIFE), QStringLiteral("rife"));
 
 	// 可执行文件名按平台区分（Windows .exe / Linux 无后缀，契约 e027f43）
@@ -325,8 +330,9 @@ EngineCatalogTest::model_weight_file_names()
 	QCOMPARE(ExeCommand::model_effective_scale(ModelType::REALCUGAN_PRO, 4), 3);
 	QCOMPARE(ExeCommand::model_effective_scale(ModelType::WAIFU2X_CUNET, 4), 2);
 	QCOMPARE(ExeCommand::model_effective_scale(ModelType::REALSR_X4, 2), 4);
-	QCOMPARE(ExeCommand::model_effective_scale(ModelType::REAL_ESR_ANIMEVIDEOV3, 3),
-			 3);
+	QCOMPARE(
+		ExeCommand::model_effective_scale(ModelType::REAL_ESR_ANIMEVIDEOV3, 3),
+		3);
 }
 
 void
@@ -334,13 +340,13 @@ EngineCatalogTest::realesrgan_arguments_unchanged()
 {
 	// 旧 overload 的完整参数序列（逐字符行为基线，既有测试与用户配置依赖）
 	const QStringList expected = {
-		QStringLiteral("-i"),		 QStringLiteral("C:/in/a.jpg"),
-		QStringLiteral("-o"),		 QStringLiteral("C:/out/a.png"),
-		QStringLiteral("-n"),		 QStringLiteral("realesrgan-x4plus-anime"),
-		QStringLiteral("-f"),		 QStringLiteral("png"),
-		QStringLiteral("-t"),		 QStringLiteral("256"),
-		QStringLiteral("-j"),		 QStringLiteral("1:1:2"),
-		QStringLiteral("-m"),		 QStringLiteral("C:/bin/realesrgan/models"),
+		QStringLiteral("-i"), QStringLiteral("C:/in/a.jpg"),
+		QStringLiteral("-o"), QStringLiteral("C:/out/a.png"),
+		QStringLiteral("-n"), QStringLiteral("realesrgan-x4plus-anime"),
+		QStringLiteral("-f"), QStringLiteral("png"),
+		QStringLiteral("-t"), QStringLiteral("256"),
+		QStringLiteral("-j"), QStringLiteral("1:1:2"),
+		QStringLiteral("-m"), QStringLiteral("C:/bin/realesrgan/models"),
 	};
 	const QStringList old_args = ExeCommand::upscale_arguments(
 		QStringLiteral("C:/in/a.jpg"), QStringLiteral("C:/out/a.png"),
@@ -352,28 +358,29 @@ EngineCatalogTest::realesrgan_arguments_unchanged()
 	// 新通用 overload 对 REAL_ESRGAN 必须委托旧实现：任意倍数（含 4 倍省略 -s）
 	const QStringList new_args = ExeCommand::upscale_arguments(
 		EngineFamily::REAL_ESRGAN, QStringLiteral("C:/in/a.jpg"),
-		QStringLiteral("C:/out/a.png"), ModelType::REAL_ESRGAN_X4PLUS_ANIME,
-		2, QStringLiteral("png"), GPUDevice::AUTO, false,
-		QStringLiteral("自动"), QStringLiteral("1:1:2"),
-		QStringLiteral("C:/bin/realesrgan/models"), false);
+		QStringLiteral("C:/out/a.png"), ModelType::REAL_ESRGAN_X4PLUS_ANIME, 2,
+		QStringLiteral("png"), GPUDevice::AUTO, false, QStringLiteral("自动"),
+		QStringLiteral("1:1:2"), QStringLiteral("C:/bin/realesrgan/models"),
+		false);
 	const QStringList expected_scale2 = {
-		QStringLiteral("-i"),	QStringLiteral("C:/in/a.jpg"),
-		QStringLiteral("-o"),	QStringLiteral("C:/out/a.png"),
-		QStringLiteral("-n"),	QStringLiteral("realesrgan-x4plus-anime"),
-		QStringLiteral("-s"),	QStringLiteral("2"),
-		QStringLiteral("-f"),	QStringLiteral("png"),
-		QStringLiteral("-t"),	QStringLiteral("256"),
-		QStringLiteral("-j"),	QStringLiteral("1:1:2"),
-		QStringLiteral("-m"),	QStringLiteral("C:/bin/realesrgan/models"),
+		QStringLiteral("-i"), QStringLiteral("C:/in/a.jpg"),
+		QStringLiteral("-o"), QStringLiteral("C:/out/a.png"),
+		QStringLiteral("-n"), QStringLiteral("realesrgan-x4plus-anime"),
+		QStringLiteral("-s"), QStringLiteral("2"),
+		QStringLiteral("-f"), QStringLiteral("png"),
+		QStringLiteral("-t"), QStringLiteral("256"),
+		QStringLiteral("-j"), QStringLiteral("1:1:2"),
+		QStringLiteral("-m"), QStringLiteral("C:/bin/realesrgan/models"),
 	};
 	QCOMPARE(new_args, expected_scale2);
 
 	// 成对引号路径规范化（与 Python core.NormalizePath 一致）
 	const QStringList quoted_args = ExeCommand::upscale_arguments(
-		QStringLiteral("\"C:/in/a b.jpg\""), QStringLiteral("\"C:/out/c d.png\""),
-		QStringLiteral("realesrgan-x4plus"), 4, QString(),
-		GPUDevice::GPU1, true, QStringLiteral("512"),
-		QStringLiteral("2:2:2"), QStringLiteral("\"C:/bin/models\""));
+		QStringLiteral("\"C:/in/a b.jpg\""),
+		QStringLiteral("\"C:/out/c d.png\""),
+		QStringLiteral("realesrgan-x4plus"), 4, QString(), GPUDevice::GPU1,
+		true, QStringLiteral("512"), QStringLiteral("2:2:2"),
+		QStringLiteral("\"C:/bin/models\""));
 	QCOMPARE(argument_value(quoted_args, QStringLiteral("-i")),
 			 QStringLiteral("C:/in/a b.jpg"));
 	QCOMPARE(argument_value(quoted_args, QStringLiteral("-o")),
@@ -390,9 +397,9 @@ EngineCatalogTest::realesrgan_arguments_unchanged()
 	// 旧 overload 的崩溃降级重试：-t 128 / -j 1:1:1
 	const QStringList retry_args = ExeCommand::upscale_arguments(
 		QStringLiteral("C:/in/a.jpg"), QStringLiteral("C:/out/a.png"),
-		QStringLiteral("realesrgan-x4plus"), 4, QString(),
-		GPUDevice::AUTO, false, QStringLiteral("自动"), QStringLiteral("1:2:2"),
-		QString(), true);
+		QStringLiteral("realesrgan-x4plus"), 4, QString(), GPUDevice::AUTO,
+		false, QStringLiteral("自动"), QStringLiteral("1:2:2"), QString(),
+		true);
 	QCOMPARE(argument_value(retry_args, QStringLiteral("-t")),
 			 QString::number(128));
 	QCOMPARE(argument_value(retry_args, QStringLiteral("-j")),
@@ -406,20 +413,30 @@ EngineCatalogTest::realcugan_arguments()
 	const QStringList args = ExeCommand::upscale_arguments(
 		EngineFamily::REAL_CUGAN, QStringLiteral("in.png"),
 		QStringLiteral("out.png"), ModelType::REALCUGAN_SE, 3,
-		QStringLiteral("png"), GPUDevice::GPU0, true,
-		QStringLiteral("256"), QStringLiteral("1:1:2"),
-		QStringLiteral("C:/bin/realcugan/models-se"), false);
+		QStringLiteral("png"), GPUDevice::GPU0, true, QStringLiteral("256"),
+		QStringLiteral("1:1:2"), QStringLiteral("C:/bin/realcugan/models-se"),
+		false);
 	const QStringList expected = {
-		QStringLiteral("-i"),	QStringLiteral("in.png"),
-		QStringLiteral("-o"),	QStringLiteral("out.png"),
-		QStringLiteral("-n"),	QStringLiteral("0"),
-		QStringLiteral("-s"),	QStringLiteral("3"),
-		QStringLiteral("-c"),	QStringLiteral("3"),
-		QStringLiteral("-f"),	QStringLiteral("png"),
-		QStringLiteral("-g"),	QStringLiteral("0"),
-		QStringLiteral("-x"),	QStringLiteral("-t"),
-		QStringLiteral("256"),	QStringLiteral("-j"),
-		QStringLiteral("1:1:2"), QStringLiteral("-m"),
+		QStringLiteral("-i"),
+		QStringLiteral("in.png"),
+		QStringLiteral("-o"),
+		QStringLiteral("out.png"),
+		QStringLiteral("-n"),
+		QStringLiteral("0"),
+		QStringLiteral("-s"),
+		QStringLiteral("3"),
+		QStringLiteral("-c"),
+		QStringLiteral("3"),
+		QStringLiteral("-f"),
+		QStringLiteral("png"),
+		QStringLiteral("-g"),
+		QStringLiteral("0"),
+		QStringLiteral("-x"),
+		QStringLiteral("-t"),
+		QStringLiteral("256"),
+		QStringLiteral("-j"),
+		QStringLiteral("1:1:2"),
+		QStringLiteral("-m"),
 		QStringLiteral("C:/bin/realcugan/models-se"),
 	};
 	QCOMPARE(args, expected);
@@ -429,16 +446,16 @@ EngineCatalogTest::realcugan_arguments()
 	// 倍数收敛：SE 支持 2/3/4，1 倍收敛到 2；PRO 支持 2/3，4 倍收敛到 3
 	const QStringList clamped_low = ExeCommand::upscale_arguments(
 		EngineFamily::REAL_CUGAN, QStringLiteral("in.png"),
-		QStringLiteral("out.png"), ModelType::REALCUGAN_SE, 1,
-		QString(), GPUDevice::AUTO, false, QStringLiteral("自动"), QString(),
-		QString(), false);
+		QStringLiteral("out.png"), ModelType::REALCUGAN_SE, 1, QString(),
+		GPUDevice::AUTO, false, QStringLiteral("自动"), QString(), QString(),
+		false);
 	QCOMPARE(argument_value(clamped_low, QStringLiteral("-s")),
 			 QStringLiteral("2"));
 	const QStringList clamped_pro = ExeCommand::upscale_arguments(
 		EngineFamily::REAL_CUGAN, QStringLiteral("in.png"),
-		QStringLiteral("out.png"), ModelType::REALCUGAN_PRO, 4,
-		QString(), GPUDevice::AUTO, false, QStringLiteral("自动"), QString(),
-		QString(), false);
+		QStringLiteral("out.png"), ModelType::REALCUGAN_PRO, 4, QString(),
+		GPUDevice::AUTO, false, QStringLiteral("自动"), QString(), QString(),
+		false);
 	QCOMPARE(argument_value(clamped_pro, QStringLiteral("-s")),
 			 QStringLiteral("3"));
 
@@ -460,16 +477,16 @@ EngineCatalogTest::realcugan_arguments()
 	// 非法线程配置回退安全默认 1:1:2；TDR 降级重试固定 -t 128 / -j 1:1:1
 	const QStringList fallback_args = ExeCommand::upscale_arguments(
 		EngineFamily::REAL_CUGAN, QStringLiteral("in.png"),
-		QStringLiteral("out.png"), ModelType::REALCUGAN_SE, 2,
-		QString(), GPUDevice::AUTO, false, QStringLiteral("自动"),
-		QStringLiteral("2:2"), QString(), false);
+		QStringLiteral("out.png"), ModelType::REALCUGAN_SE, 2, QString(),
+		GPUDevice::AUTO, false, QStringLiteral("自动"), QStringLiteral("2:2"),
+		QString(), false);
 	QCOMPARE(argument_value(fallback_args, QStringLiteral("-j")),
 			 QStringLiteral("1:1:2"));
 	const QStringList retry_args = ExeCommand::upscale_arguments(
 		EngineFamily::REAL_CUGAN, QStringLiteral("in.png"),
-		QStringLiteral("out.png"), ModelType::REALCUGAN_SE, 3,
-		QString(), GPUDevice::AUTO, false, QStringLiteral("自动"),
-		QStringLiteral("1:2:2"), QString(), true);
+		QStringLiteral("out.png"), ModelType::REALCUGAN_SE, 3, QString(),
+		GPUDevice::AUTO, false, QStringLiteral("自动"), QStringLiteral("1:2:2"),
+		QString(), true);
 	QCOMPARE(argument_value(retry_args, QStringLiteral("-t")),
 			 QString::number(128));
 	QCOMPARE(argument_value(retry_args, QStringLiteral("-j")),
@@ -482,9 +499,9 @@ EngineCatalogTest::realcugan_arguments()
 	// 引擎族与模型归属不一致时以模型归属为准（防 -c/-n 落到错误引擎）
 	const QStringList mismatch_args = ExeCommand::upscale_arguments(
 		EngineFamily::WAIFU2X, QStringLiteral("in.png"),
-		QStringLiteral("out.png"), ModelType::REALCUGAN_SE, 2,
-		QString(), GPUDevice::AUTO, false, QStringLiteral("自动"), QString(),
-		QString(), false);
+		QStringLiteral("out.png"), ModelType::REALCUGAN_SE, 2, QString(),
+		GPUDevice::AUTO, false, QStringLiteral("自动"), QString(), QString(),
+		false);
 	QVERIFY(mismatch_args.contains(QStringLiteral("-c")));
 	QCOMPARE(argument_value(mismatch_args, QStringLiteral("-n")),
 			 QStringLiteral("0"));
@@ -496,14 +513,12 @@ EngineCatalogTest::waifu2x_arguments()
 	const QStringList args = ExeCommand::upscale_arguments(
 		EngineFamily::WAIFU2X, QStringLiteral("in.png"),
 		QStringLiteral("out.png"), ModelType::WAIFU2X_CUNET, 2,
-		QStringLiteral("png"), GPUDevice::AUTO, false,
-		QStringLiteral("自动"), QString(), QString(), false);
+		QStringLiteral("png"), GPUDevice::AUTO, false, QStringLiteral("自动"),
+		QString(), QString(), false);
 	QCOMPARE(argument_value(args, QStringLiteral("-n")), QStringLiteral("0"));
 	QCOMPARE(argument_value(args, QStringLiteral("-s")), QStringLiteral("2"));
-	QCOMPARE(argument_value(args, QStringLiteral("-f")),
-			 QStringLiteral("png"));
-	QCOMPARE(argument_value(args, QStringLiteral("-t")),
-			 QString::number(256));
+	QCOMPARE(argument_value(args, QStringLiteral("-f")), QStringLiteral("png"));
+	QCOMPARE(argument_value(args, QStringLiteral("-t")), QString::number(256));
 	QCOMPARE(argument_value(args, QStringLiteral("-j")),
 			 QStringLiteral("1:1:2"));
 	QVERIFY(!args.contains(QStringLiteral("-c"))); // waifu2x 无 syncgap
@@ -512,19 +527,18 @@ EngineCatalogTest::waifu2x_arguments()
 	// 4 倍请求必须收敛到 2，避免加载不存在的 noise0_scale4.0x_model
 	const QStringList clamp_args = ExeCommand::upscale_arguments(
 		EngineFamily::WAIFU2X, QStringLiteral("in.png"),
-		QStringLiteral("out.png"), ModelType::WAIFU2X_CUNET, 4,
-		QString(), GPUDevice::AUTO, false, QStringLiteral("自动"), QString(),
-		QString(), false);
+		QStringLiteral("out.png"), ModelType::WAIFU2X_CUNET, 4, QString(),
+		GPUDevice::AUTO, false, QStringLiteral("自动"), QString(), QString(),
+		false);
 	QCOMPARE(argument_value(clamp_args, QStringLiteral("-s")),
 			 QStringLiteral("2"));
 
 	// 降级重试 + 模型目录
 	const QStringList retry_args = ExeCommand::upscale_arguments(
 		EngineFamily::WAIFU2X, QStringLiteral("in.png"),
-		QStringLiteral("out.png"), ModelType::WAIFU2X_CUNET, 2,
-		QString(), GPUDevice::AUTO, false, QStringLiteral("自动"),
-		QStringLiteral("1:2:2"), QStringLiteral("C:/bin/waifu2x/models-cunet"),
-		true);
+		QStringLiteral("out.png"), ModelType::WAIFU2X_CUNET, 2, QString(),
+		GPUDevice::AUTO, false, QStringLiteral("自动"), QStringLiteral("1:2:2"),
+		QStringLiteral("C:/bin/waifu2x/models-cunet"), true);
 	QCOMPARE(argument_value(retry_args, QStringLiteral("-t")),
 			 QString::number(128));
 	QCOMPARE(argument_value(retry_args, QStringLiteral("-j")),
@@ -540,9 +554,8 @@ EngineCatalogTest::realsr_arguments()
 	const QStringList args = ExeCommand::upscale_arguments(
 		EngineFamily::REAL_SR, QStringLiteral("in.png"),
 		QStringLiteral("out.png"), ModelType::REALSR_X4, 4,
-		QStringLiteral("png"), GPUDevice::AUTO, false,
-		QStringLiteral("自动"), QString(), QStringLiteral("C:/bin/realsr/models-DF2K"),
-		false);
+		QStringLiteral("png"), GPUDevice::AUTO, false, QStringLiteral("自动"),
+		QString(), QStringLiteral("C:/bin/realsr/models-DF2K"), false);
 	QCOMPARE(argument_value(args, QStringLiteral("-s")), QStringLiteral("4"));
 	QVERIFY(!args.contains(QStringLiteral("-n"))); // realsr 无 -n
 	QVERIFY(!args.contains(QStringLiteral("-c")));
@@ -551,9 +564,9 @@ EngineCatalogTest::realsr_arguments()
 
 	const QStringList clamp_args = ExeCommand::upscale_arguments(
 		EngineFamily::REAL_SR, QStringLiteral("in.png"),
-		QStringLiteral("out.png"), ModelType::REALSR_X4, 2,
-		QString(), GPUDevice::AUTO, false, QStringLiteral("自动"), QString(),
-		QString(), false);
+		QStringLiteral("out.png"), ModelType::REALSR_X4, 2, QString(),
+		GPUDevice::AUTO, false, QStringLiteral("自动"), QString(), QString(),
+		false);
 	QCOMPARE(argument_value(clamp_args, QStringLiteral("-s")),
 			 QStringLiteral("4"));
 	QVERIFY(!clamp_args.contains(QStringLiteral("-n")));
@@ -564,24 +577,24 @@ EngineCatalogTest::interpolation_arguments()
 {
 	// 契约（6d864c4）：rife 的 -n 是目标输出帧数（绝对帧数），不是倍数
 	const QStringList args = ExeCommand::interpolate_arguments(
-		QStringLiteral("frames"), QStringLiteral("interp"), 2,
-		GPUDevice::AUTO, false, QStringLiteral("1:1:2"),
-		QStringLiteral("C:/bin/rife/rife-v4.6"), false);
+		QStringLiteral("frames"), QStringLiteral("interp"), 2, GPUDevice::AUTO,
+		false, QStringLiteral("1:1:2"), QStringLiteral("C:/bin/rife/rife-v4.6"),
+		false);
 	const QStringList expected = {
-		QStringLiteral("-i"),	QStringLiteral("frames"),
-		QStringLiteral("-o"),	QStringLiteral("interp"),
-		QStringLiteral("-n"),	QStringLiteral("2"),
-		QStringLiteral("-f"),	QStringLiteral("png"),
-		QStringLiteral("-j"),	QStringLiteral("1:1:2"),
-		QStringLiteral("-m"),	QStringLiteral("C:/bin/rife/rife-v4.6"),
+		QStringLiteral("-i"), QStringLiteral("frames"),
+		QStringLiteral("-o"), QStringLiteral("interp"),
+		QStringLiteral("-n"), QStringLiteral("2"),
+		QStringLiteral("-f"), QStringLiteral("png"),
+		QStringLiteral("-j"), QStringLiteral("1:1:2"),
+		QStringLiteral("-m"), QStringLiteral("C:/bin/rife/rife-v4.6"),
 	};
 	QCOMPARE(args, expected);
 	QVERIFY(!args.contains(QStringLiteral("-t"))); // rife 无图块参数
 
 	// 8 帧 ×2 = 16 目标帧数（绝对值）用 -n 16；TTA + GPU1
 	const QStringList absolute_args = ExeCommand::interpolate_arguments(
-		QStringLiteral("frames"), QStringLiteral("interp"), 16,
-		GPUDevice::GPU1, true, QStringLiteral("1:1:2"),
+		QStringLiteral("frames"), QStringLiteral("interp"), 16, GPUDevice::GPU1,
+		true, QStringLiteral("1:1:2"),
 		QStringLiteral("\"C:/bin/rife/rife-v4.6\""), false);
 	QCOMPARE(argument_value(absolute_args, QStringLiteral("-n")),
 			 QStringLiteral("16"));
@@ -593,16 +606,16 @@ EngineCatalogTest::interpolation_arguments()
 
 	// 非法目标帧数（<=1）不传 -n：回退引擎默认（输入帧数 ×2）
 	const QStringList invalid_args = ExeCommand::interpolate_arguments(
-		QStringLiteral("frames"), QStringLiteral("interp"), 0,
-		GPUDevice::AUTO, false, QString(), QString(), false);
+		QStringLiteral("frames"), QStringLiteral("interp"), 0, GPUDevice::AUTO,
+		false, QString(), QString(), false);
 	QVERIFY(!invalid_args.contains(QStringLiteral("-n")));
 	QCOMPARE(argument_value(invalid_args, QStringLiteral("-f")),
 			 QStringLiteral("png"));
 
 	// 崩溃降级重试：rife 只降 -j（没有 -t）
 	const QStringList retry_args = ExeCommand::interpolate_arguments(
-		QStringLiteral("frames"), QStringLiteral("interp"), 16,
-		GPUDevice::AUTO, false, QStringLiteral("1:2:2"), QString(), true);
+		QStringLiteral("frames"), QStringLiteral("interp"), 16, GPUDevice::AUTO,
+		false, QStringLiteral("1:2:2"), QString(), true);
 	QCOMPARE(argument_value(retry_args, QStringLiteral("-j")),
 			 QStringLiteral("1:1:1"));
 	QCOMPARE(argument_value(retry_args, QStringLiteral("-n")),
@@ -614,13 +627,14 @@ void
 EngineCatalogTest::engine_detection_on_fake_layout()
 {
 	// 用测试进程当前目录下的临时目录，避免依赖 TEMP 环境是否可用
-	QTemporaryDir dir(QDir::current().filePath(
-		QStringLiteral("resr_engine_catalog_XXXXXX")));
+	QTemporaryDir dir(
+		QDir::current().filePath(QStringLiteral("resr_engine_catalog_XXXXXX")));
 	QVERIFY2(dir.isValid(), qPrintable(QDir::currentPath()));
 	QVERIFY2(make_full_fake_layout(dir.path()), "无法创建假引擎布局");
 
-	const auto find_status = [](const QList<EngineCatalog::EngineStatus> &statuses,
-								EngineFamily family)
+	const auto find_status
+		= [](const QList<EngineCatalog::EngineStatus> &statuses,
+			 EngineFamily family)
 	{
 		for (const EngineCatalog::EngineStatus &status : statuses)
 		{
@@ -655,31 +669,33 @@ EngineCatalogTest::engine_detection_on_fake_layout()
 	const QString cugan_se_models
 		= ExeCommand::models_directory(dir.path(), ModelType::REALCUGAN_SE);
 	const QString up3x_param
-		= QDir(cugan_se_models).filePath(QStringLiteral("up3x-no-denoise.param"));
+		= QDir(cugan_se_models)
+			  .filePath(QStringLiteral("up3x-no-denoise.param"));
 	QVERIFY(QFileInfo(up3x_param).isFile());
 	QVERIFY(QFile::remove(up3x_param));
-	QVERIFY(EngineCatalog::model_available(dir.path(), ModelType::REALCUGAN_SE));
-	QVERIFY(EngineCatalog::model_scale_available(
-		dir.path(), ModelType::REALCUGAN_SE, 2));
-	QVERIFY(!EngineCatalog::model_scale_available(
-		dir.path(), ModelType::REALCUGAN_SE, 3));
+	QVERIFY(
+		EngineCatalog::model_available(dir.path(), ModelType::REALCUGAN_SE));
+	QVERIFY(EngineCatalog::model_scale_available(dir.path(),
+												 ModelType::REALCUGAN_SE, 2));
+	QVERIFY(!EngineCatalog::model_scale_available(dir.path(),
+												  ModelType::REALCUGAN_SE, 3));
 	const QString missing_reason = EngineCatalog::model_unavailable_reason(
 		dir.path(), ModelType::REALCUGAN_SE, 3);
 	QVERIFY2(missing_reason.contains(QStringLiteral("up3x-no-denoise.param")),
 			 qPrintable(missing_reason));
 
 	// 单个 Real-ESRGAN 模型权重缺失：只影响该模型，引擎仍有其它可用模型
-	const QString esrgan_models
-		= ExeCommand::models_directory(dir.path(), ModelType::REAL_ESRGAN_X4PLUS);
+	const QString esrgan_models = ExeCommand::models_directory(
+		dir.path(), ModelType::REAL_ESRGAN_X4PLUS);
 	QVERIFY(QFile::remove(
-		QDir(esrgan_models).filePath(QStringLiteral("realesrgan-x4plus.param"))));
+		QDir(esrgan_models)
+			.filePath(QStringLiteral("realesrgan-x4plus.param"))));
 	QVERIFY(!EngineCatalog::model_available(dir.path(),
-										   ModelType::REAL_ESRGAN_X4PLUS));
+											ModelType::REAL_ESRGAN_X4PLUS));
 	QVERIFY(EngineCatalog::model_available(
 		dir.path(), ModelType::REAL_ESRGAN_X4PLUS_ANIME));
-	const EngineCatalog::EngineStatus esrgan_status
-		= find_status(EngineCatalog::detect(dir.path()),
-					  EngineFamily::REAL_ESRGAN);
+	const EngineCatalog::EngineStatus esrgan_status = find_status(
+		EngineCatalog::detect(dir.path()), EngineFamily::REAL_ESRGAN);
 	QVERIFY(esrgan_status.m_installed);
 	QVERIFY(!esrgan_status.m_models.contains(ModelType::REAL_ESRGAN_X4PLUS));
 	QVERIFY(esrgan_status.m_unavailable_reason.isEmpty());
@@ -689,8 +705,7 @@ EngineCatalogTest::engine_detection_on_fake_layout()
 		= ExeCommand::models_directory(dir.path(), ModelType::WAIFU2X_CUNET);
 	QVERIFY(QDir(waifu2x_models).removeRecursively());
 	const EngineCatalog::EngineStatus waifu2x_status
-		= find_status(EngineCatalog::detect(dir.path()),
-					  EngineFamily::WAIFU2X);
+		= find_status(EngineCatalog::detect(dir.path()), EngineFamily::WAIFU2X);
 	QVERIFY(waifu2x_status.m_installed);
 	QVERIFY(waifu2x_status.m_models.isEmpty());
 	QVERIFY(!waifu2x_status.m_unavailable_reason.isEmpty());
@@ -717,8 +732,8 @@ EngineCatalogTest::rife_availability_reasons()
 	QCOMPARE(EngineCatalog::interpolation_executable(QString()), QString());
 	QCOMPARE(EngineCatalog::interpolation_models_root(QString()), QString());
 
-	QTemporaryDir dir(QDir::current().filePath(
-		QStringLiteral("resr_rife_reason_XXXXXX")));
+	QTemporaryDir dir(
+		QDir::current().filePath(QStringLiteral("resr_rife_reason_XXXXXX")));
 	QVERIFY2(dir.isValid(), qPrintable(QDir::currentPath()));
 	const ExeCommand::EngineInfo info
 		= ExeCommand::engine_info(dir.path(), EngineFamily::RIFE);
@@ -733,10 +748,11 @@ EngineCatalogTest::rife_availability_reasons()
 				.contains(QStringLiteral("RIFE 模型目录缺失")));
 
 	// 模型目录存在但没有权重：原因是具体权重文件缺失
-	const QString model_dir = QDir(info.m_directory)
-								  .filePath(interpolation_model_directory());
+	const QString model_dir
+		= QDir(info.m_directory).filePath(interpolation_model_directory());
 	QVERIFY(QDir().mkpath(model_dir));
-	const QString reason = EngineCatalog::interpolation_unavailable_reason(dir.path());
+	const QString reason
+		= EngineCatalog::interpolation_unavailable_reason(dir.path());
 	QVERIFY2(reason.contains(QStringLiteral("flownet.param"))
 				 || reason.contains(QStringLiteral("flownet.bin")),
 			 qPrintable(reason));
@@ -749,16 +765,16 @@ EngineCatalogTest::rife_availability_reasons()
 	QVERIFY(EngineCatalog::interpolation_available(dir.path()));
 	QCOMPARE(EngineCatalog::interpolation_unavailable_reason(dir.path()),
 			 QString());
-	QVERIFY(EngineCatalog::engine_unavailable_reason(dir.path(),
-													 EngineFamily::RIFE)
-					.isEmpty());
+	QVERIFY(
+		EngineCatalog::engine_unavailable_reason(dir.path(), EngineFamily::RIFE)
+			.isEmpty());
 }
 
 void
 EngineCatalogTest::image_invocation_dispatch()
 {
-	QTemporaryDir dir(QDir::current().filePath(
-		QStringLiteral("resr_image_dispatch_XXXXXX")));
+	QTemporaryDir dir(
+		QDir::current().filePath(QStringLiteral("resr_image_dispatch_XXXXXX")));
 	QVERIFY2(dir.isValid(), qPrintable(QDir::currentPath()));
 	QVERIFY2(make_full_fake_layout(dir.path()), "无法创建假引擎布局");
 	const QString bin = dir.path();
@@ -774,23 +790,21 @@ EngineCatalogTest::image_invocation_dispatch()
 				bin, settings, input, output, QStringLiteral("png"), false);
 		QVERIFY2(invocation.m_error.isEmpty(), qPrintable(invocation.m_error));
 		QCOMPARE(invocation.m_family, EngineFamily::REAL_ESRGAN);
-		QCOMPARE(invocation.m_program,
-				 ExeCommand::realesrgan_executable(bin));
+		QCOMPARE(invocation.m_program, ExeCommand::realesrgan_executable(bin));
 		QCOMPARE(invocation.m_models_directory,
 				 ExeCommand::models_directory(bin));
 		const QStringList expected = ExeCommand::upscale_arguments(
 			input, output, model_file_name(ModelType::REAL_ESRGAN_X4PLUS_ANIME),
 			4, QStringLiteral("png"), GPUDevice::AUTO, false,
-			settings.m_advanced.m_tile_size,
-			settings.m_advanced.m_thread_count,
+			settings.m_advanced.m_tile_size, settings.m_advanced.m_thread_count,
 			ExeCommand::models_directory(bin), false);
 		QCOMPARE(invocation.m_arguments, expected);
 	}
 
 	// Real-CUGAN SE 3 倍：realesrgan 之外的引擎族按模型分派 exe / 模型目录 / 参数
 	{
-		const MediaSettings settings = image_settings(
-			ModelType::REALCUGAN_SE, ScaleFactor::SCALE3X);
+		const MediaSettings settings
+			= image_settings(ModelType::REALCUGAN_SE, ScaleFactor::SCALE3X);
 		const ImageProcessService::EngineInvocation invocation
 			= ImageProcessService::engine_invocation(
 				bin, settings, input, output, QStringLiteral("png"), false);
@@ -810,8 +824,8 @@ EngineCatalogTest::image_invocation_dispatch()
 
 	// waifu2x（-n + -s，无 -c）与 RealSR（只有 -s 4，无 -n）
 	{
-		const MediaSettings waifu2x_settings = image_settings(
-			ModelType::WAIFU2X_CUNET, ScaleFactor::SCALE2X);
+		const MediaSettings waifu2x_settings
+			= image_settings(ModelType::WAIFU2X_CUNET, ScaleFactor::SCALE2X);
 		const ImageProcessService::EngineInvocation waifu2x_invocation
 			= ImageProcessService::engine_invocation(
 				bin, waifu2x_settings, input, output, QStringLiteral("png"),
@@ -819,19 +833,17 @@ EngineCatalogTest::image_invocation_dispatch()
 		QVERIFY2(waifu2x_invocation.m_error.isEmpty(),
 				 qPrintable(waifu2x_invocation.m_error));
 		QCOMPARE(waifu2x_invocation.m_program,
-				 ExeCommand::engine_executable(bin,
-											   ModelType::WAIFU2X_CUNET));
+				 ExeCommand::engine_executable(bin, ModelType::WAIFU2X_CUNET));
 		QCOMPARE(argument_value(waifu2x_invocation.m_arguments,
 								QStringLiteral("-n")),
 				 QStringLiteral("0"));
 		QCOMPARE(argument_value(waifu2x_invocation.m_arguments,
 								QStringLiteral("-s")),
 				 QStringLiteral("2"));
-		QVERIFY(!waifu2x_invocation.m_arguments.contains(
-			QStringLiteral("-c")));
+		QVERIFY(!waifu2x_invocation.m_arguments.contains(QStringLiteral("-c")));
 
-		const MediaSettings realsr_settings = image_settings(
-			ModelType::REALSR_X4, ScaleFactor::SCALE4X);
+		const MediaSettings realsr_settings
+			= image_settings(ModelType::REALSR_X4, ScaleFactor::SCALE4X);
 		const ImageProcessService::EngineInvocation realsr_invocation
 			= ImageProcessService::engine_invocation(
 				bin, realsr_settings, input, output, QStringLiteral("png"),
@@ -840,11 +852,10 @@ EngineCatalogTest::image_invocation_dispatch()
 				 qPrintable(realsr_invocation.m_error));
 		QCOMPARE(realsr_invocation.m_program,
 				 ExeCommand::engine_executable(bin, ModelType::REALSR_X4));
-		QCOMPARE(argument_value(realsr_invocation.m_arguments,
-								QStringLiteral("-s")),
-				 QStringLiteral("4"));
-		QVERIFY(!realsr_invocation.m_arguments.contains(
-			QStringLiteral("-n")));
+		QCOMPARE(
+			argument_value(realsr_invocation.m_arguments, QStringLiteral("-s")),
+			QStringLiteral("4"));
+		QVERIFY(!realsr_invocation.m_arguments.contains(QStringLiteral("-n")));
 	}
 
 	// Real-ESRGAN 保持旧行为：模型权重缺失也不前置失败（既有假引擎测试依赖）
@@ -852,11 +863,11 @@ EngineCatalogTest::image_invocation_dispatch()
 		QTemporaryDir esrgan_dir(QDir::current().filePath(
 			QStringLiteral("resr_image_esrgan_only_XXXXXX")));
 		QVERIFY(esrgan_dir.isValid());
-		QVERIFY(write_stub_file(ExeCommand::engine_info(
-									esrgan_dir.path(), EngineFamily::REAL_ESRGAN)
-									.m_executable));
-		QVERIFY(QDir().mkpath(
-			ExeCommand::models_directory(esrgan_dir.path())));
+		QVERIFY(
+			write_stub_file(ExeCommand::engine_info(esrgan_dir.path(),
+													EngineFamily::REAL_ESRGAN)
+								.m_executable));
+		QVERIFY(QDir().mkpath(ExeCommand::models_directory(esrgan_dir.path())));
 		const MediaSettings settings = image_settings(
 			ModelType::REAL_ESRGAN_X4PLUS, ScaleFactor::SCALE4X);
 		const ImageProcessService::EngineInvocation invocation
@@ -872,8 +883,8 @@ EngineCatalogTest::image_invocation_dispatch()
 		QTemporaryDir missing_dir(QDir::current().filePath(
 			QStringLiteral("resr_image_missing_XXXXXX")));
 		QVERIFY(missing_dir.isValid());
-		const MediaSettings settings = image_settings(
-			ModelType::REALCUGAN_SE, ScaleFactor::SCALE2X);
+		const MediaSettings settings
+			= image_settings(ModelType::REALCUGAN_SE, ScaleFactor::SCALE2X);
 		const ImageProcessService::EngineInvocation missing
 			= ImageProcessService::engine_invocation(
 				missing_dir.path(), settings, input, output,
@@ -884,10 +895,10 @@ EngineCatalogTest::image_invocation_dispatch()
 		QVERIFY(missing.m_arguments.isEmpty());
 
 		// 引擎存在但模型目录为空：模型权重文件缺失
-		QVERIFY(write_stub_file(ExeCommand::engine_info(
-									missing_dir.path(),
-									EngineFamily::REAL_CUGAN)
-									.m_executable));
+		QVERIFY(
+			write_stub_file(ExeCommand::engine_info(missing_dir.path(),
+													EngineFamily::REAL_CUGAN)
+								.m_executable));
 		QVERIFY(QDir().mkpath(ExeCommand::models_directory(
 			missing_dir.path(), ModelType::REALCUGAN_SE)));
 		const ImageProcessService::EngineInvocation no_weights
@@ -895,9 +906,9 @@ EngineCatalogTest::image_invocation_dispatch()
 				missing_dir.path(), settings, input, output,
 				QStringLiteral("png"), false);
 		QVERIFY(!no_weights.m_error.isEmpty());
-		QVERIFY2(no_weights.m_error.contains(
-					 QStringLiteral("模型权重文件缺失")),
-				 qPrintable(no_weights.m_error));
+		QVERIFY2(
+			no_weights.m_error.contains(QStringLiteral("模型权重文件缺失")),
+			qPrintable(no_weights.m_error));
 	}
 }
 
@@ -910,7 +921,8 @@ EngineCatalogTest::image_missing_engine_start_fails()
 	const QString bin = QDir(dir.path()).filePath(QStringLiteral("bin"));
 	QVERIFY(make_fake_engine_layout(bin, EngineFamily::REAL_ESRGAN));
 
-	const QString input = QDir(dir.path()).filePath(QStringLiteral("input.png"));
+	const QString input
+		= QDir(dir.path()).filePath(QStringLiteral("input.png"));
 	QImage image(8, 8, QImage::Format_RGB32);
 	image.fill(Qt::red);
 	QVERIFY(image.save(input, "PNG"));
@@ -922,9 +934,10 @@ EngineCatalogTest::image_missing_engine_start_fails()
 		request.m_kind = MediaKind::IMAGE;
 		request.m_mode = ProcessMode::SINGLE_FILE;
 		request.m_input_path = input;
-		request.m_output_path = QDir(dir.path()).filePath(QStringLiteral("out"));
-		request.m_settings = image_settings(ModelType::REALCUGAN_SE,
-											ScaleFactor::SCALE2X);
+		request.m_output_path
+			= QDir(dir.path()).filePath(QStringLiteral("out"));
+		request.m_settings
+			= image_settings(ModelType::REALCUGAN_SE, ScaleFactor::SCALE2X);
 		ImageProcessService service;
 		service.set_bin_directory(bin);
 		QSignalSpy finished_spy(&service, &MediaProcessService::finished);
@@ -940,18 +953,19 @@ EngineCatalogTest::image_missing_engine_start_fails()
 
 	// 引擎已安装但模型权重缺失：同样同步失败，原因指向具体缺失文件。
 	{
-		QVERIFY(write_stub_file(ExeCommand::engine_info(
-									bin, EngineFamily::REAL_CUGAN)
-									.m_executable));
+		QVERIFY(write_stub_file(
+			ExeCommand::engine_info(bin, EngineFamily::REAL_CUGAN)
+				.m_executable));
 		QVERIFY(QDir().mkpath(
 			ExeCommand::models_directory(bin, ModelType::REALCUGAN_SE)));
 		ProcessRequest request;
 		request.m_kind = MediaKind::IMAGE;
 		request.m_mode = ProcessMode::SINGLE_FILE;
 		request.m_input_path = input;
-		request.m_output_path = QDir(dir.path()).filePath(QStringLiteral("out"));
-		request.m_settings = image_settings(ModelType::REALCUGAN_SE,
-											ScaleFactor::SCALE2X);
+		request.m_output_path
+			= QDir(dir.path()).filePath(QStringLiteral("out"));
+		request.m_settings
+			= image_settings(ModelType::REALCUGAN_SE, ScaleFactor::SCALE2X);
 		ImageProcessService service;
 		service.set_bin_directory(bin);
 		QSignalSpy finished_spy(&service, &MediaProcessService::finished);
@@ -989,15 +1003,15 @@ EngineCatalogTest::real_bin_layout_availability()
 		{
 			continue;
 		}
-		QVERIFY2(EngineCatalog::engine_unavailable_reason(bin, family).isEmpty(),
-				 qPrintable(EngineCatalog::engine_unavailable_reason(bin, family)));
+		QVERIFY2(
+			EngineCatalog::engine_unavailable_reason(bin, family).isEmpty(),
+			qPrintable(EngineCatalog::engine_unavailable_reason(bin, family)));
 		for (const ModelType model : model_types_for_engine(family))
 		{
 			QVERIFY2(EngineCatalog::model_available(bin, model),
-					 qPrintable(EngineCatalog::model_unavailable_reason(bin,
-																		model)));
-			for (const int scale :
-				 model_descriptor(model).m_supported_scales)
+					 qPrintable(
+						 EngineCatalog::model_unavailable_reason(bin, model)));
+			for (const int scale : model_descriptor(model).m_supported_scales)
 			{
 				QVERIFY2(
 					EngineCatalog::model_scale_available(bin, model, scale),

@@ -56,7 +56,8 @@ disable_combo_item(QComboBox *v_combo, int v_index)
 	}
 	if (QStandardItem *item = model->item(v_index))
 	{
-		item->setFlags(item->flags() & ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable));
+		item->setFlags(item->flags()
+					   & ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable));
 	}
 }
 
@@ -202,7 +203,8 @@ BasicSettingsPanel::collect() const
 	settings.m_model_type = combo_enum_value(m_model_combo, fallback_model);
 	settings.m_scale_factor = combo_enum_value(
 		m_scale_combo,
-		scale_factor_for(model_descriptor(settings.m_model_type).m_default_scale));
+		scale_factor_for(
+			model_descriptor(settings.m_model_type).m_default_scale));
 	return settings;
 }
 
@@ -346,10 +348,9 @@ BasicSettingsPanel::on_model_changed()
 		m_scale_combo,
 		scale_factor_for(model_descriptor(model_type).m_default_scale));
 	const int current_scale = scale_value(current_factor);
-	const int target_scale
-		= model_supports_scale(model_type, current_scale)
-			  ? current_scale
-			  : model_descriptor(model_type).m_default_scale;
+	const int target_scale = model_supports_scale(model_type, current_scale)
+								 ? current_scale
+								 : model_descriptor(model_type).m_default_scale;
 	rebuild_scale_items(model_type, scale_factor_for(target_scale));
 	update_tooltips();
 	refresh_video_hint();
@@ -367,8 +368,8 @@ BasicSettingsPanel::refresh_video_hint()
 	// 推荐项（realesr-animevideov3）在缺失引擎时不应继续推荐
 	const bool recommend_available
 		= models.contains(ModelType::REAL_ESR_ANIMEVIDEOV3);
-	const ModelType model_type
-		= combo_enum_value(m_model_combo, preferred_model(ImageType::REAL_IMAGE));
+	const ModelType model_type = combo_enum_value(
+		m_model_combo, preferred_model(ImageType::REAL_IMAGE));
 	const bool image_model
 		= (m_media_kind == MediaKind::VIDEO && recommend_available
 		   && model_type != ModelType::REAL_ESR_ANIMEVIDEOV3);
@@ -414,10 +415,9 @@ BasicSettingsPanel::refresh_engine_hint()
 		{
 			continue;
 		}
-		reason_lines.append(
-			BasicSettingsPanel::tr("%1 不可用：%2")
-				.arg(engine_family_to_string(reason.m_family),
-					 reason.m_reason));
+		reason_lines.append(BasicSettingsPanel::tr("%1 不可用：%2")
+								.arg(engine_family_to_string(reason.m_family),
+									 reason.m_reason));
 	}
 	if (m_available_models.isEmpty())
 	{
@@ -426,7 +426,8 @@ BasicSettingsPanel::refresh_engine_hint()
 			"未检测到可用的超分引擎，请检查 bin 目录或引擎安装。");
 		if (!reason_lines.isEmpty())
 		{
-			text += QStringLiteral("\n") + reason_lines.join(QStringLiteral("\n"));
+			text += QStringLiteral("\n")
+					+ reason_lines.join(QStringLiteral("\n"));
 		}
 		m_engine_hint->setText(text);
 		m_engine_hint->set_error(true);
@@ -593,8 +594,8 @@ BasicSettingsPanel::rebuild_model_items(ImageType v_image_type,
 			continue;
 		}
 		// 引擎分组标题：不可选条目，只承担视觉分组
-		m_model_combo->addItem(QStringLiteral("— %1 —").arg(
-			engine_family_to_string(family)));
+		m_model_combo->addItem(
+			QStringLiteral("— %1 —").arg(engine_family_to_string(family)));
 		disable_combo_item(m_model_combo, m_model_combo->count() - 1);
 		for (const ModelType model : family_models)
 		{

@@ -125,8 +125,8 @@ upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
 // 输出固定为 PNG 序列；RIFE 没有图块参数（不传 -t）。
 QStringList
 interpolate_arguments(const QString &v_input_path, const QString &v_output_path,
-					  int v_target_frame_count, GPUDevice v_gpu_device, bool v_tta,
-					  const QString &v_thread_count,
+					  int v_target_frame_count, GPUDevice v_gpu_device,
+					  bool v_tta, const QString &v_thread_count,
 					  const QString &v_model_dir, bool v_safe_retry);
 
 // 构造 realesrgan 参数（不含可执行文件本身）。

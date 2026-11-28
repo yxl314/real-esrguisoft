@@ -147,8 +147,8 @@ describe_engine_failure(const QStringList &v_failures, int v_exit_code,
 				return QCoreApplication::translate(
 					"ImageProcessService", "模型文件缺失（模型目录不完整）");
 			}
-			return QCoreApplication::translate(
-				"ImageProcessService", "模型文件缺失（%1 目录不完整）")
+			return QCoreApplication::translate("ImageProcessService",
+											   "模型文件缺失（%1 目录不完整）")
 				.arg(v_models_dir);
 		}
 	}
@@ -244,8 +244,8 @@ ImageProcessService::engine_invocation(const QString &v_bin_directory,
 	//（避免整批图片或视频拆帧白跑，也让失效的旧配置立刻暴露）。
 	if (!info.m_installed)
 	{
-		invocation.m_error = tr("超分引擎未安装：找不到 %1")
-								 .arg(info.m_executable);
+		invocation.m_error
+			= tr("超分引擎未安装：找不到 %1").arg(info.m_executable);
 		return invocation;
 	}
 	const int scale = ExeCommand::model_effective_scale(
@@ -263,8 +263,7 @@ ImageProcessService::engine_invocation(const QString &v_bin_directory,
 	invocation.m_arguments = ExeCommand::upscale_arguments(
 		family, v_input_path, v_output_path, model, scale, v_output_format,
 		advanced.m_gpu_device, advanced.m_tta_mode, advanced.m_tile_size,
-		advanced.m_thread_count, invocation.m_models_directory,
-		v_safe_retry);
+		advanced.m_thread_count, invocation.m_models_directory, v_safe_retry);
 	return invocation;
 }
 
@@ -635,10 +634,9 @@ ImageProcessService::start_engine(const QString &v_input_path,
 	m_engine_retry_used = false;
 
 	// 先按所选模型分派引擎族并校验（引擎 / 模型不可用时立即失败，不启动进程）
-	const EngineInvocation invocation
-		= engine_invocation(m_bin_directory, m_request.m_settings,
-							m_engine_input, m_engine_output, m_engine_format,
-							false);
+	const EngineInvocation invocation = engine_invocation(
+		m_bin_directory, m_request.m_settings, m_engine_input, m_engine_output,
+		m_engine_format, false);
 	if (!invocation.m_error.isEmpty())
 	{
 		fail_job(invocation.m_error);
@@ -654,10 +652,9 @@ ImageProcessService::start_engine_attempt(bool v_safe_retry)
 {
 	// 每次尝试都重新构造命令：重试只改变 -t / -j 降级参数，引擎程序与模型
 	// 目录沿用用户设置；任务进行中模型被移除等极端情况在这里按失败收尾。
-	const EngineInvocation invocation
-		= engine_invocation(m_bin_directory, m_request.m_settings,
-							m_engine_input, m_engine_output, m_engine_format,
-							v_safe_retry);
+	const EngineInvocation invocation = engine_invocation(
+		m_bin_directory, m_request.m_settings, m_engine_input, m_engine_output,
+		m_engine_format, v_safe_retry);
 	if (!invocation.m_error.isEmpty())
 	{
 		fail_job(with_engine_retry_hint(invocation.m_error));
@@ -1269,9 +1266,9 @@ ImageProcessService::on_runner_finished(bool v_process_ok, int v_exit_code,
 				// 失败聚合：单个文件失败不终止整批，跑完后再统一报"处理不完整"。
 				if (reason.isEmpty())
 				{
-					reason = describe_engine_failure(
-						v_failures, v_exit_code, v_process_ok,
-						m_engine_models_dir);
+					reason = describe_engine_failure(v_failures, v_exit_code,
+													 v_process_ok,
+													 m_engine_models_dir);
 				}
 				if (reason.isEmpty())
 				{

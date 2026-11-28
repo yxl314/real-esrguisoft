@@ -373,9 +373,8 @@ engine_info(const QString &v_bin_dir, EngineFamily v_family)
 	info.m_family = v_family;
 	info.m_directory = QDir::cleanPath(v_bin_dir + QStringLiteral("/")
 									   + engine_family_name(v_family));
-	info.m_executable
-		= QDir::cleanPath(info.m_directory + QStringLiteral("/")
-						  + engine_executable_name(v_family));
+	info.m_executable = QDir::cleanPath(info.m_directory + QStringLiteral("/")
+										+ engine_executable_name(v_family));
 	info.m_installed = QFileInfo(info.m_executable).isFile();
 	return info;
 }
@@ -397,7 +396,8 @@ models_directory(const QString &v_bin_dir, ModelType v_model)
 	const ModelDescriptor &descriptor = model_descriptor(v_model);
 	return QDir::cleanPath(v_bin_dir + QStringLiteral("/")
 						   + engine_family_name(descriptor.m_engine)
-						   + QStringLiteral("/") + descriptor.m_model_directory);
+						   + QStringLiteral("/")
+						   + descriptor.m_model_directory);
 }
 
 namespace
@@ -421,9 +421,10 @@ resolved_tile_size(const QString &v_tile_size, bool v_safe_retry)
 		tile = qBound(safe_min_tile_size(), parsed, safe_max_tile_size());
 		if (tile != parsed)
 		{
-			LOG_WARNING(QStringLiteral("Tile size %1 out of range, clamped to %2")
-							.arg(parsed)
-							.arg(tile));
+			LOG_WARNING(
+				QStringLiteral("Tile size %1 out of range, clamped to %2")
+					.arg(parsed)
+					.arg(tile));
 		}
 	}
 	return tile;
@@ -546,8 +547,7 @@ int
 model_effective_scale(ModelType v_model, int v_scale)
 {
 	const ModelDescriptor &descriptor = model_descriptor(v_model);
-	const int requested
-		= v_scale > 0 ? v_scale : descriptor.m_default_scale;
+	const int requested = v_scale > 0 ? v_scale : descriptor.m_default_scale;
 	return model_clamp_scale(v_model, requested);
 }
 
@@ -571,8 +571,7 @@ model_weight_stem(ModelType v_model, int v_scale)
 		case EngineFamily::REAL_CUGAN:
 			return QStringLiteral("up%1x-%2")
 				.arg(scale)
-				.arg(cugan_noise_segment(
-					resolved_noise_level(descriptor)));
+				.arg(cugan_noise_segment(resolved_noise_level(descriptor)));
 		case EngineFamily::WAIFU2X:
 		{
 			const int noise = resolved_noise_level(descriptor);
@@ -685,8 +684,9 @@ upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
 		}
 		else
 		{
-			LOG_WARNING(QStringLiteral("Model %1 does not support TTA, ignore -x")
-							.arg(static_cast<int>(v_model)));
+			LOG_WARNING(
+				QStringLiteral("Model %1 does not support TTA, ignore -x")
+					.arg(static_cast<int>(v_model)));
 		}
 	}
 
@@ -704,8 +704,8 @@ upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
 
 QStringList
 interpolate_arguments(const QString &v_input_path, const QString &v_output_path,
-					  int v_target_frame_count, GPUDevice v_gpu_device, bool v_tta,
-					  const QString &v_thread_count,
+					  int v_target_frame_count, GPUDevice v_gpu_device,
+					  bool v_tta, const QString &v_thread_count,
 					  const QString &v_model_dir, bool v_safe_retry)
 {
 	QStringList args;

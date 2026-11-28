@@ -142,15 +142,14 @@ run_job(const ProcessRequest &v_request, int v_timeout_ms)
 	const QMetaObject::Connection output_connection = QObject::connect(
 		&service, &ProcessService::output_ready,
 		[&result](const QString &v_path) { result.m_output = v_path; });
-	const QMetaObject::Connection finished_connection
-		= QObject::connect(&service, &ProcessService::finished,
-						   [&result, &finished](bool v_ok,
-												const QString &v_message)
-						   {
-							   result.m_ok = v_ok;
-							   result.m_message = v_message;
-							   finished = true;
-						   });
+	const QMetaObject::Connection finished_connection = QObject::connect(
+		&service, &ProcessService::finished,
+		[&result, &finished](bool v_ok, const QString &v_message)
+		{
+			result.m_ok = v_ok;
+			result.m_message = v_message;
+			finished = true;
+		});
 
 	QElapsedTimer timer;
 	timer.start();
@@ -206,9 +205,11 @@ verify_image(const QString &v_root, const QString &v_output_root,
 	request.m_temp_directory = v_temp_dir;
 	QDir().mkpath(request.m_output_path);
 
-	const QString name = QStringLiteral("图片[%1]").arg(model_short_name(v_model));
+	const QString name
+		= QStringLiteral("图片[%1]").arg(model_short_name(v_model));
 	std::printf("\n=== %s：%s %d 倍 ===\n", qPrintable(name),
-				qPrintable(engine_family_to_string(descriptor.m_engine)), scale);
+				qPrintable(engine_family_to_string(descriptor.m_engine)),
+				scale);
 	const JobResult result = run_job(request, 300000);
 	if (!result.m_ok)
 	{
@@ -239,7 +240,8 @@ verify_image(const QString &v_root, const QString &v_output_root,
 					&& target.height() == source.height() * scale;
 	std::printf("  %s 输出 %s：%dx%d -> %dx%d，%s，耗时 %.1fs\n",
 				ok ? "✅" : "❌", qPrintable(QFileInfo(output_file).fileName()),
-				source.width(), source.height(), target.width(), target.height(),
+				source.width(), source.height(), target.width(),
+				target.height(),
 				qPrintable(format_size(QFileInfo(output_file).size())),
 				result.m_elapsed_ms / 1000.0);
 	Q_UNUSED(v_root);
@@ -283,12 +285,13 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 
 	std::printf("\n=== 视频：%s 超分 + 插帧 %s（帧率 ×%d）===\n",
 				qPrintable(model_short_name(v_model)),
-			qPrintable(interpolation_mode_to_string(v_interpolation)),
+				qPrintable(interpolation_mode_to_string(v_interpolation)),
 				multiplier);
 	const MediaProbeResult source = MediaProbe::probe(v_video_path);
 	if (!source.m_ok || !source.m_info.m_has_video)
 	{
-		std::printf("  ❌ 源视频探测失败：%s\n", qPrintable(source.m_error.m_message));
+		std::printf("  ❌ 源视频探测失败：%s\n",
+					qPrintable(source.m_error.m_message));
 		return false;
 	}
 
@@ -306,7 +309,8 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 		const QStringList entries
 			= QDir(v_output_root)
 				  .entryList({ QStringLiteral("*.mp4"), QStringLiteral("*.mkv"),
-							   QStringLiteral("*.webm"), QStringLiteral("*.mov") },
+							   QStringLiteral("*.webm"),
+							   QStringLiteral("*.mov") },
 							 QDir::Files, QDir::Name);
 		if (entries.isEmpty())
 		{
@@ -319,7 +323,8 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 	const MediaProbeResult target = MediaProbe::probe(output_file);
 	if (!target.m_ok || !target.m_info.m_has_video)
 	{
-		std::printf("  ❌ 输出探测失败：%s\n", qPrintable(target.m_error.m_message));
+		std::printf("  ❌ 输出探测失败：%s\n",
+					qPrintable(target.m_error.m_message));
 		return false;
 	}
 
@@ -327,31 +332,31 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 	const VideoStreamInfo &dst = target.m_info.m_video;
 	const qint64 expected_frames = src.m_frame_count * multiplier;
 	const double expected_fps = src.m_frame_rate * multiplier;
-	const bool frames_ok
-		= qAbs(dst.m_frame_count - expected_frames) <= qMax<qint64>(2, expected_frames / 100);
-	const bool fps_ok = src.m_frame_rate > 0.0
-						&& qAbs(dst.m_frame_rate - expected_fps)
-							   <= expected_fps * 0.02;
+	const bool frames_ok = qAbs(dst.m_frame_count - expected_frames)
+						   <= qMax<qint64>(2, expected_frames / 100);
+	const bool fps_ok
+		= src.m_frame_rate > 0.0
+		  && qAbs(dst.m_frame_rate - expected_fps) <= expected_fps * 0.02;
 	const bool dims_ok = dst.m_width == src.m_width * scale
 						 && dst.m_height == src.m_height * scale;
-	const bool duration_ok
-		= qAbs(target.m_info.m_duration_seconds - source.m_info.m_duration_seconds)
-		  <= source.m_info.m_duration_seconds * 0.05 + 0.2;
+	const bool duration_ok = qAbs(target.m_info.m_duration_seconds
+								  - source.m_info.m_duration_seconds)
+							 <= source.m_info.m_duration_seconds * 0.05 + 0.2;
 	const bool ok = frames_ok && fps_ok && dims_ok && duration_ok;
 
 	std::printf("  源：%dx%d  %.3f fps  %lld 帧  %.2fs\n", src.m_width,
 				src.m_height, src.m_frame_rate,
 				static_cast<long long>(src.m_frame_count),
 				source.m_info.m_duration_seconds);
-	std::printf("  出：%dx%d  %.3f fps  %lld 帧  %.2fs（期望 %.3f fps / %lld 帧）\n",
-				dst.m_width, dst.m_height, dst.m_frame_rate,
-				static_cast<long long>(dst.m_frame_count),
-				target.m_info.m_duration_seconds, expected_fps,
-				static_cast<long long>(expected_frames));
+	std::printf(
+		"  出：%dx%d  %.3f fps  %lld 帧  %.2fs（期望 %.3f fps / %lld 帧）\n",
+		dst.m_width, dst.m_height, dst.m_frame_rate,
+		static_cast<long long>(dst.m_frame_count),
+		target.m_info.m_duration_seconds, expected_fps,
+		static_cast<long long>(expected_frames));
 	std::printf("  %s 分辨率=%s 帧率=%s 帧数=%s 时长=%s，%s，耗时 %.1fs\n",
-				ok ? "✅" : "❌", dims_ok ? "OK" : "BAD",
-				fps_ok ? "OK" : "BAD", frames_ok ? "OK" : "BAD",
-				duration_ok ? "OK" : "BAD",
+				ok ? "✅" : "❌", dims_ok ? "OK" : "BAD", fps_ok ? "OK" : "BAD",
+				frames_ok ? "OK" : "BAD", duration_ok ? "OK" : "BAD",
 				qPrintable(format_size(QFileInfo(output_file).size())),
 				result.m_elapsed_ms / 1000.0);
 	return ok;
@@ -432,7 +437,8 @@ main(int argc, char *argv[])
 	out << "输出根目录: " << output_root << "\n";
 	out << "临时目录:   " << temp_dir << "\n";
 	out << "视频源:     " << video_path << "\n";
-	out << "插帧模式:   " << interpolation_mode_to_string(interpolation) << "\n";
+	out << "插帧模式:   " << interpolation_mode_to_string(interpolation)
+		<< "\n";
 	out.flush();
 	reset_dir(output_root);
 	QDir().mkpath(temp_dir);
@@ -444,13 +450,12 @@ main(int argc, char *argv[])
 		ModelType image_model = ModelType::REAL_ESRGAN_X4PLUS;
 		if (!parse_model(image_model_name, image_model))
 		{
-			std::printf("❌ 未知模型短名: %s\n",
-						qPrintable(image_model_name));
+			std::printf("❌ 未知模型短名: %s\n", qPrintable(image_model_name));
 			return 1;
 		}
-		all_ok &= verify_image(
-			root, output_root + QStringLiteral("/image"), temp_dir, image_model,
-			root + QStringLiteral("/input/1.png"));
+		all_ok &= verify_image(root, output_root + QStringLiteral("/image"),
+							   temp_dir, image_model,
+							   root + QStringLiteral("/input/1.png"));
 	}
 
 	if (!skip_video)

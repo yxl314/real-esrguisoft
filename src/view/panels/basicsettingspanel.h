@@ -89,7 +89,8 @@ class BasicSettingsPanel : public CardWidget
 	visible_models(ImageType v_image_type) const;
 	// 某一引擎族在当前模式下应展示的模型（保持表内顺序，推荐项排本组第一）
 	QList<ModelType>
-	visible_models_for_engine(EngineFamily v_engine, ImageType v_image_type) const;
+	visible_models_for_engine(EngineFamily v_engine,
+							  ImageType v_image_type) const;
 	// 当前引擎目录下该模型权重齐全的放大倍数（可用性未知时回退模型表）
 	QList<int>
 	available_scales(ModelType v_model_type) const;

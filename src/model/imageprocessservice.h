@@ -52,8 +52,7 @@ class ImageProcessService : public MediaProcessService
 	static EngineInvocation
 	engine_invocation(const QString &v_bin_directory,
 					  const MediaSettings &v_settings,
-					  const QString &v_input_path,
-					  const QString &v_output_path,
+					  const QString &v_input_path, const QString &v_output_path,
 					  const QString &v_output_format, bool v_safe_retry);
 
 	bool
