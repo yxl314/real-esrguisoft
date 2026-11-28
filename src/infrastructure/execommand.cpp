@@ -360,6 +360,203 @@ upscale_arguments(const QString &v_input_path, const QString &v_output_path,
 	return args;
 }
 
+// ---------------------------------------------------------------------------
+// 多引擎扩展
+// ---------------------------------------------------------------------------
+EngineInfo
+engine_info(const QString &v_bin_dir, EngineFamily v_family)
+{
+	EngineInfo info;
+	info.m_family = v_family;
+	info.m_directory = QDir::cleanPath(v_bin_dir + QStringLiteral("/")
+									   + engine_family_name(v_family));
+	info.m_executable
+		= QDir::cleanPath(info.m_directory + QStringLiteral("/")
+						  + engine_executable_name(v_family));
+	info.m_installed = QFileInfo(info.m_executable).isFile();
+	return info;
+}
+
+QList<EngineInfo>
+all_engine_infos(const QString &v_bin_dir)
+{
+	QList<EngineInfo> result;
+	for (const EngineFamily family : all_engine_families())
+	{
+		result.append(engine_info(v_bin_dir, family));
+	}
+	return result;
+}
+
+QString
+models_directory(const QString &v_bin_dir, ModelType v_model)
+{
+	const ModelDescriptor &descriptor = model_descriptor(v_model);
+	return QDir::cleanPath(v_bin_dir + QStringLiteral("/")
+						   + engine_family_name(descriptor.m_engine)
+						   + QStringLiteral("/") + descriptor.m_model_directory);
+}
+
+namespace
+{
+
+// 与旧 upscale_arguments 相同的图块解析规则（TDR 加固），供新引擎复用：
+// 「自动 / 0 / 非法」→ 安全默认；显式值 clamp 到 [min, max]；重试固定 128。
+int
+resolved_tile_size(const QString &v_tile_size, bool v_safe_retry)
+{
+	if (v_safe_retry)
+	{
+		return safe_retry_tile_size();
+	}
+	int tile = safe_default_tile_size();
+	const QString tile_text = v_tile_size.trimmed();
+	bool tile_ok = false;
+	const int parsed = tile_text.toInt(&tile_ok);
+	if (tile_ok && parsed > 0 && tile_text != tile_size_auto_token())
+	{
+		tile = qBound(safe_min_tile_size(), parsed, safe_max_tile_size());
+	}
+	return tile;
+}
+
+// 与旧 upscale_arguments 相同的线程解析规则（TDR 加固）。
+QString
+resolved_thread_count(const QString &v_thread_count, bool v_safe_retry)
+{
+	if (v_safe_retry)
+	{
+		return safe_retry_thread_count();
+	}
+	const QString thread_count = v_thread_count.trimmed();
+	if (!is_valid_thread_count(thread_count))
+	{
+		return safe_default_thread_count();
+	}
+	return thread_count;
+}
+
+// GPU 设备参数（AUTO 不传 -g）
+void
+append_gpu_device(QStringList &v_args, GPUDevice v_gpu_device)
+{
+	switch (v_gpu_device)
+	{
+		case GPUDevice::GPU0:
+			v_args << QStringLiteral("-g") << QStringLiteral("0");
+			break;
+		case GPUDevice::GPU1:
+			v_args << QStringLiteral("-g") << QStringLiteral("1");
+			break;
+		case GPUDevice::GPU2:
+			v_args << QStringLiteral("-g") << QStringLiteral("2");
+			break;
+		case GPUDevice::AUTO:
+			break;
+	}
+}
+
+} // namespace
+
+QStringList
+upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
+				  const QString &v_output_path, ModelType v_model, int v_scale,
+				  const QString &v_output_format, GPUDevice v_gpu_device,
+				  bool v_tta, const QString &v_tile_size,
+				  const QString &v_thread_count, const QString &v_models_dir,
+				  bool v_safe_retry)
+{
+	// Real-ESRGAN 完全沿用旧实现，保证既有图片 / 视频链路行为不变
+	if (v_engine == EngineFamily::REAL_ESRGAN)
+	{
+		return upscale_arguments(
+			v_input_path, v_output_path, model_file_name(v_model), v_scale,
+			v_output_format, v_gpu_device, v_tta, v_tile_size, v_thread_count,
+			v_models_dir, v_safe_retry);
+	}
+
+	const ModelDescriptor &descriptor = model_descriptor(v_model);
+	QStringList args;
+	args << QStringLiteral("-i") << normalize_path(v_input_path);
+	args << QStringLiteral("-o") << normalize_path(v_output_path);
+
+	// 各引擎 -n 语义不同：realcugan / waifu2x 为降噪等级，realsr 无 -n
+	if (v_engine == EngineFamily::REAL_CUGAN
+		|| v_engine == EngineFamily::WAIFU2X)
+	{
+		args << QStringLiteral("-n")
+			 << QString::number(descriptor.m_default_noise_level);
+	}
+
+	if (v_engine == EngineFamily::REAL_SR)
+	{
+		// realsr 只支持 4 倍
+		args << QStringLiteral("-s") << QStringLiteral("4");
+	}
+	else if (v_scale > 0)
+	{
+		args << QStringLiteral("-s") << QString::number(v_scale);
+	}
+
+	// realcugan 的 sync-gap 模式：3 为默认且最稳（与引擎默认一致，显式锁定）
+	if (v_engine == EngineFamily::REAL_CUGAN)
+	{
+		args << QStringLiteral("-c") << QStringLiteral("3");
+	}
+
+	if (!v_output_format.isEmpty()
+		&& v_output_format.compare(QStringLiteral("auto"), Qt::CaseInsensitive)
+			   != 0)
+	{
+		args << QStringLiteral("-f") << v_output_format.toLower();
+	}
+
+	append_gpu_device(args, v_gpu_device);
+
+	if (v_tta)
+	{
+		args << QStringLiteral("-x");
+	}
+
+	args << QStringLiteral("-t")
+		 << QString::number(resolved_tile_size(v_tile_size, v_safe_retry));
+	args << QStringLiteral("-j")
+		 << resolved_thread_count(v_thread_count, v_safe_retry);
+
+	if (!v_models_dir.isEmpty())
+	{
+		args << QStringLiteral("-m") << normalize_path(v_models_dir);
+	}
+	return args;
+}
+
+QStringList
+interpolate_arguments(const QString &v_input_path, const QString &v_output_path,
+					  int v_multiplier, GPUDevice v_gpu_device, bool v_tta,
+					  const QString &v_thread_count,
+					  const QString &v_model_dir, bool v_safe_retry)
+{
+	QStringList args;
+	args << QStringLiteral("-i") << normalize_path(v_input_path);
+	args << QStringLiteral("-o") << normalize_path(v_output_path);
+	// rife 的 -n 是目标帧数倍数（2 / 4）
+	args << QStringLiteral("-n") << QString::number(v_multiplier);
+	args << QStringLiteral("-f") << QStringLiteral("png");
+	append_gpu_device(args, v_gpu_device);
+	if (v_tta)
+	{
+		args << QStringLiteral("-x");
+	}
+	// rife 没有图块参数，只接受 -j load:proc:save
+	args << QStringLiteral("-j")
+		 << resolved_thread_count(v_thread_count, v_safe_retry);
+	if (!v_model_dir.isEmpty())
+	{
+		args << QStringLiteral("-m") << normalize_path(v_model_dir);
+	}
+	return args;
+}
+
 QString
 file_dialog_filter(MediaKind v_kind)
 {

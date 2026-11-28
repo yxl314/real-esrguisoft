@@ -282,6 +282,14 @@ model_short_name(ModelType v_type)
 			return QStringLiteral("anime");
 		case ModelType::REAL_ESR_ANIMEVIDEOV3:
 			return QStringLiteral("anime_video");
+		case ModelType::REALCUGAN_SE:
+			return QStringLiteral("realcugan_se");
+		case ModelType::REALCUGAN_PRO:
+			return QStringLiteral("realcugan_pro");
+		case ModelType::WAIFU2X_CUNET:
+			return QStringLiteral("waifu2x_cunet");
+		case ModelType::REALSR_X4:
+			return QStringLiteral("realsr_x4");
 	}
 	return QStringLiteral("real");
 }
@@ -297,6 +305,14 @@ model_file_name(ModelType v_type)
 			return QStringLiteral("realesrgan-x4plus-anime");
 		case ModelType::REAL_ESR_ANIMEVIDEOV3:
 			return QStringLiteral("realesr-animevideov3");
+		case ModelType::REALCUGAN_SE:
+			return QStringLiteral("models-se");
+		case ModelType::REALCUGAN_PRO:
+			return QStringLiteral("models-pro");
+		case ModelType::WAIFU2X_CUNET:
+			return QStringLiteral("models-cunet");
+		case ModelType::REALSR_X4:
+			return QStringLiteral("models-DF2K");
 	}
 	return QStringLiteral("realesrgan-x4plus");
 }
@@ -306,6 +322,240 @@ model_default_scale(ModelType v_type)
 {
 	// 动漫视频模型（realesr-animevideov3）默认 2 倍，其余默认 4 倍
 	return v_type == ModelType::REAL_ESR_ANIMEVIDEOV3 ? 2 : 4;
+}
+
+// ---------------------------------------------------------------------------
+// 引擎族 / 模型描述表 / 插帧
+// ---------------------------------------------------------------------------
+namespace
+{
+
+// 静态模型描述表：UI 枚举、命令行参数、倍数合法性都从这里来。
+// 注意：前三个 Real-ESRGAN 模型保持原有行为不变（-n / models 目录 / 倍数），
+// 以免破坏既有配置与测试。
+const QList<ModelDescriptor> &model_descriptor_table()
+{
+	static const QList<ModelDescriptor> table = {
+		// --- Real-ESRGAN ---
+		{ ModelType::REAL_ESRGAN_X4PLUS, EngineFamily::REAL_ESRGAN,
+		  QStringLiteral("realesrgan-x4plus"), QStringLiteral("models"),
+		  { 4 }, 4, -1, true, false },
+		{ ModelType::REAL_ESRGAN_X4PLUS_ANIME, EngineFamily::REAL_ESRGAN,
+		  QStringLiteral("realesrgan-x4plus-anime"), QStringLiteral("models"),
+		  { 4 }, 4, -1, true, true },
+		{ ModelType::REAL_ESR_ANIMEVIDEOV3, EngineFamily::REAL_ESRGAN,
+		  QStringLiteral("realesr-animevideov3"), QStringLiteral("models"),
+		  { 2, 3, 4 }, 2, -1, true, true },
+		// --- Real-CUGAN（-n 为降噪等级，-s 支持 2/3/4）---
+		{ ModelType::REALCUGAN_SE, EngineFamily::REAL_CUGAN,
+		  QStringLiteral("models-se"), QStringLiteral("models-se"),
+		  { 2, 3, 4 }, 2, 0, true, true },
+		{ ModelType::REALCUGAN_PRO, EngineFamily::REAL_CUGAN,
+		  QStringLiteral("models-pro"), QStringLiteral("models-pro"),
+		  { 2, 3 }, 2, 0, true, true },
+		// --- waifu2x（-n 为降噪等级，-s 支持 1/2/4/8/16/32；本项目只暴露 2 倍）---
+		{ ModelType::WAIFU2X_CUNET, EngineFamily::WAIFU2X,
+		  QStringLiteral("models-cunet"), QStringLiteral("models-cunet"),
+		  { 2 }, 2, 0, true, true },
+		// --- RealSR（固定 4 倍，无 -n）---
+		{ ModelType::REALSR_X4, EngineFamily::REAL_SR,
+		  QStringLiteral("models-DF2K"), QStringLiteral("models-DF2K"),
+		  { 4 }, 4, -1, true, false },
+	};
+	return table;
+}
+
+} // namespace
+
+QList<EngineFamily>
+all_engine_families()
+{
+	return { EngineFamily::REAL_ESRGAN, EngineFamily::REAL_CUGAN,
+			 EngineFamily::WAIFU2X, EngineFamily::REAL_SR };
+}
+
+QString
+engine_family_name(EngineFamily v_family)
+{
+	switch (v_family)
+	{
+		case EngineFamily::REAL_ESRGAN:
+			return QStringLiteral("realesrgan");
+		case EngineFamily::REAL_CUGAN:
+			return QStringLiteral("realcugan");
+		case EngineFamily::WAIFU2X:
+			return QStringLiteral("waifu2x");
+		case EngineFamily::REAL_SR:
+			return QStringLiteral("realsr");
+		case EngineFamily::RIFE:
+			return QStringLiteral("rife");
+	}
+	return QStringLiteral("realesrgan");
+}
+
+QString
+engine_executable_name(EngineFamily v_family)
+{
+	return engine_family_name(v_family) + QStringLiteral("-ncnn-vulkan.exe");
+}
+
+QString
+engine_family_to_string(EngineFamily v_family)
+{
+	switch (v_family)
+	{
+		case EngineFamily::REAL_ESRGAN:
+			return QCoreApplication::translate("MediaSettings", "Real-ESRGAN");
+		case EngineFamily::REAL_CUGAN:
+			return QCoreApplication::translate("MediaSettings", "Real-CUGAN");
+		case EngineFamily::WAIFU2X:
+			return QCoreApplication::translate("MediaSettings", "waifu2x");
+		case EngineFamily::REAL_SR:
+			return QCoreApplication::translate("MediaSettings", "RealSR");
+		case EngineFamily::RIFE:
+			return QCoreApplication::translate("MediaSettings", "RIFE 插帧");
+	}
+	return QCoreApplication::translate("MediaSettings", "Real-ESRGAN");
+}
+
+EngineFamily
+string_to_engine_family(const QString &v_str)
+{
+	const QString text = v_str.trimmed().toLower();
+	if (text == QStringLiteral("realcugan") || text == QStringLiteral("real_cugan"))
+	{
+		return EngineFamily::REAL_CUGAN;
+	}
+	if (text == QStringLiteral("waifu2x"))
+	{
+		return EngineFamily::WAIFU2X;
+	}
+	if (text == QStringLiteral("realsr") || text == QStringLiteral("real_sr"))
+	{
+		return EngineFamily::REAL_SR;
+	}
+	if (text == QStringLiteral("rife"))
+	{
+		return EngineFamily::RIFE;
+	}
+	return EngineFamily::REAL_ESRGAN;
+}
+
+const ModelDescriptor &
+model_descriptor(ModelType v_type)
+{
+	for (const ModelDescriptor &descriptor : model_descriptor_table())
+	{
+		if (descriptor.m_type == v_type)
+		{
+			return descriptor;
+		}
+	}
+	return model_descriptor_table().first();
+}
+
+QList<ModelType>
+model_types_for_engine(EngineFamily v_engine)
+{
+	QList<ModelType> result;
+	for (const ModelDescriptor &descriptor : model_descriptor_table())
+	{
+		if (descriptor.m_engine == v_engine)
+		{
+			result.append(descriptor.m_type);
+		}
+	}
+	return result;
+}
+
+QList<ModelType>
+all_model_types()
+{
+	QList<ModelType> result;
+	for (const ModelDescriptor &descriptor : model_descriptor_table())
+	{
+		result.append(descriptor.m_type);
+	}
+	return result;
+}
+
+bool
+model_supports_scale(ModelType v_type, int v_scale)
+{
+	return model_descriptor(v_type).m_supported_scales.contains(v_scale);
+}
+
+int
+model_clamp_scale(ModelType v_type, int v_scale)
+{
+	const ModelDescriptor &descriptor = model_descriptor(v_type);
+	if (descriptor.m_supported_scales.contains(v_scale))
+	{
+		return v_scale;
+	}
+	int best = descriptor.m_default_scale;
+	int best_distance = qAbs(best - v_scale);
+	for (const int candidate : descriptor.m_supported_scales)
+	{
+		const int distance = qAbs(candidate - v_scale);
+		if (distance < best_distance)
+		{
+			best = candidate;
+			best_distance = distance;
+		}
+	}
+	return best;
+}
+
+QString
+interpolation_mode_to_string(InterpolationMode v_mode)
+{
+	switch (v_mode)
+	{
+		case InterpolationMode::OFF:
+			return QCoreApplication::translate("MediaSettings", "关闭");
+		case InterpolationMode::X2:
+			return QCoreApplication::translate("MediaSettings", "帧率 ×2");
+		case InterpolationMode::X4:
+			return QCoreApplication::translate("MediaSettings", "帧率 ×4");
+	}
+	return QCoreApplication::translate("MediaSettings", "关闭");
+}
+
+InterpolationMode
+string_to_interpolation_mode(const QString &v_str)
+{
+	const QString text = v_str.trimmed().toLower();
+	if (text == QStringLiteral("x2") || text == QStringLiteral("2"))
+	{
+		return InterpolationMode::X2;
+	}
+	if (text == QStringLiteral("x4") || text == QStringLiteral("4"))
+	{
+		return InterpolationMode::X4;
+	}
+	return InterpolationMode::OFF;
+}
+
+int
+interpolation_multiplier(InterpolationMode v_mode)
+{
+	switch (v_mode)
+	{
+		case InterpolationMode::OFF:
+			return 1;
+		case InterpolationMode::X2:
+			return 2;
+		case InterpolationMode::X4:
+			return 4;
+	}
+	return 1;
+}
+
+QString
+interpolation_model_directory()
+{
+	return QStringLiteral("rife-v4.6");
 }
 
 QString

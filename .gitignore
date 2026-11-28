@@ -65,3 +65,9 @@ build-*/
 
 # 历史遗留的调试残留文件（曾在 HEAD 中被误提交，防复发）
 hook_ctor.txt
+
+# 多引擎二进制（体积大，由 tools/fetch-engines 下载，不入库）
+bin/rife/
+bin/realcugan/
+bin/waifu2x/
+bin/realsr/

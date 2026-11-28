@@ -58,6 +58,50 @@ realesrgan_executable(const QString &v_bin_dir);
 QString
 models_directory(const QString &v_bin_dir);
 
+// ---------------------------------------------------------------------------
+// 多引擎扩展（video2x 风格能力）
+// ---------------------------------------------------------------------------
+// 单个引擎族的安装信息
+struct EngineInfo
+{
+	EngineFamily m_family = EngineFamily::REAL_ESRGAN;
+	QString m_directory;  // bin/<family>
+	QString m_executable; // bin/<family>/<engine>-ncnn-vulkan.exe
+	bool m_installed = false;
+};
+
+// 查询单个 / 全部引擎族的位置与安装状态（缺失引擎由调用方降级展示）
+EngineInfo
+engine_info(const QString &v_bin_dir, EngineFamily v_family);
+QList<EngineInfo>
+all_engine_infos(const QString &v_bin_dir);
+
+// 模型目录绝对路径：bin/<引擎族>/<模型目录>
+QString
+models_directory(const QString &v_bin_dir, ModelType v_model);
+
+// 通用超分参数（按引擎族分派）。
+//   - REAL_ESRGAN：与旧 overload 完全一致（-i/-o/-n/-s/-f/-g/-x/-t/-j/-m）；
+//   - REAL_CUGAN：-n <降噪> -s <倍数> -c 3（syncgap） -t/-j/-m；
+//   - WAIFU2X：-n <降噪> -s <倍数> -t/-j/-m；
+//   - REAL_SR：-s 4 -t/-j/-m（无 -n）。
+// v_models_dir 为空表示不传 -m。
+QStringList
+upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
+				  const QString &v_output_path, ModelType v_model, int v_scale,
+				  const QString &v_output_format, GPUDevice v_gpu_device,
+				  bool v_tta, const QString &v_tile_size,
+				  const QString &v_thread_count, const QString &v_models_dir,
+				  bool v_safe_retry);
+
+// RIFE 插帧参数：-i/-o/-n <倍数>/-m <模型目录>/-g/-j/-x/-f png。
+// v_multiplier 为输出帧率倍数（2 / 4）；输出固定为 PNG 序列。
+QStringList
+interpolate_arguments(const QString &v_input_path, const QString &v_output_path,
+					  int v_multiplier, GPUDevice v_gpu_device, bool v_tta,
+					  const QString &v_thread_count,
+					  const QString &v_model_dir, bool v_safe_retry);
+
 // 构造 realesrgan 参数（不含可执行文件本身）。
 //   v_model_file_name：模型文件名（realesrgan-x4plus 等）
 //   v_scale：放大倍数；仅当 ≠4 时传 -s（4 倍为引擎默认，与 Python 一致）

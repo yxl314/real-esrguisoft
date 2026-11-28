@@ -98,8 +98,11 @@ add_library(resr_core STATIC
     src/common/language_manager.cpp
 
     src/infrastructure/execommand.cpp
+    src/infrastructure/enginecatalog.cpp
     src/infrastructure/exeoutputparser.cpp
     src/infrastructure/exerunner.cpp
+    # 插帧执行器只依赖 ExeRunner / ExeCommand，不涉及 libav*，因此编入 resr_core
+    src/infrastructure/media/frameinterpolator.cpp
 
     src/model/outputpathresolver.cpp
     src/model/batchprogresswatcher.cpp

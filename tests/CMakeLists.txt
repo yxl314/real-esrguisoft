@@ -54,6 +54,28 @@ add_test(NAME resr_media_tests COMMAND resr_media_tests)
 set_tests_properties(resr_media_tests PROPERTIES TIMEOUT 180)
 
 # ---------------------------------------------------------------------------
+# 多引擎（Real-CUGAN / waifu2x / RealSR / RIFE）单元测试
+# ---------------------------------------------------------------------------
+add_executable(resr_engine_tests
+    test_engines.cpp
+)
+target_link_libraries(resr_engine_tests PRIVATE resr_core Qt6::Test)
+target_link_libraries(resr_engine_tests PRIVATE resr_warnings)
+add_test(NAME resr_engine_tests COMMAND resr_engine_tests)
+set_tests_properties(resr_engine_tests PROPERTIES TIMEOUT 120 LABELS unit)
+
+# ---------------------------------------------------------------------------
+# 视频插帧（RIFE）单元测试
+# ---------------------------------------------------------------------------
+add_executable(resr_interpolation_tests
+    test_interpolation.cpp
+)
+target_link_libraries(resr_interpolation_tests PRIVATE resr_core Qt6::Test)
+target_link_libraries(resr_interpolation_tests PRIVATE resr_warnings)
+add_test(NAME resr_interpolation_tests COMMAND resr_interpolation_tests)
+set_tests_properties(resr_interpolation_tests PROPERTIES TIMEOUT 180 LABELS unit)
+
+# ---------------------------------------------------------------------------
 # 界面语言基础设施（LanguageManager 纯函数 / QSettings 持久化 / .qm 缺失回退）
 #   不依赖 resources.qrc：测试目标无英文翻译资源，正好覆盖回退中文路径。
 # ---------------------------------------------------------------------------

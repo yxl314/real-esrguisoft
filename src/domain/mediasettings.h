@@ -27,12 +27,67 @@ enum class ImageType
 	ANIME_IMAGE // 动漫图片
 };
 
-// 模型类型枚举
+// 超分 / 插帧引擎族：每个族是独立的 ncnn-vulkan 可执行文件 + 自己的模型目录布局。
+// bin 目录布局：bin/<engine-name>/<exe> 与 bin/<engine-name>/<model-dir>/
+enum class EngineFamily
+{
+	REAL_ESRGAN, // realesrgan-ncnn-vulkan
+	REAL_CUGAN,	 // realcugan-ncnn-vulkan
+	WAIFU2X,	 // waifu2x-ncnn-vulkan
+	REAL_SR,	 // realsr-ncnn-vulkan
+	RIFE		 // rife-ncnn-vulkan（视频插帧）
+};
+
+// 模型类型枚举。
+// 每个枚举项对应「某个引擎族的某个模型目录」，具体参数由 model_descriptor()
+// 的静态表描述（引擎参数 -n、模型目录、可用倍数、是否支持 TTA 等）。
 enum class ModelType
 {
+	// Real-ESRGAN
 	REAL_ESRGAN_X4PLUS,		  // realesrgan-x4plus
 	REAL_ESRGAN_X4PLUS_ANIME, // realesrgan-x4plus-anime
-	REAL_ESR_ANIMEVIDEOV3	  // realesr-animevideov3
+	REAL_ESR_ANIMEVIDEOV3,	  // realesr-animevideov3
+	// Real-CUGAN
+	REALCUGAN_SE,  // models-se
+	REALCUGAN_PRO, // models-pro
+	// waifu2x
+	WAIFU2X_CUNET, // models-cunet
+	// RealSR
+	REALSR_X4 // models-DF2K / models-DF2K_JPEG
+};
+
+// 模型静态描述：UI 枚举、命令行参数、倍数合法性都从这张表读取，
+// 避免在视图 / 基础设施层各写一份 switch。
+struct ModelDescriptor
+{
+	ModelType m_type = ModelType::REAL_ESRGAN_X4PLUS;
+	EngineFamily m_engine = EngineFamily::REAL_ESRGAN;
+	// 传给引擎 -n 的值（realesrgan-x4plus / models-se / models-cunet / ...）
+	QString m_engine_model;
+	// 模型目录（相对该引擎目录，如 "models" / "models-se" / "rife-v4.6"）
+	QString m_model_directory;
+	// 该模型支持的放大倍数（UI 只展示这些）
+	QList<int> m_supported_scales;
+	int m_default_scale = 4;
+	// 降噪等级（realcugan / waifu2x 的 -n）；-1 表示不支持该参数
+	int m_default_noise_level = -1;
+	bool m_supports_tta = true;
+	// 是否为动画向模型（供 UI 分组 / 提示）
+	bool m_anime_oriented = false;
+};
+
+// 视频插帧：输出帧率倍数（关闭 / 2 倍 / 4 倍）
+enum class InterpolationMode
+{
+	OFF, // 不插帧
+	X2,	 // 帧率 ×2
+	X4	 // 帧率 ×4
+};
+
+// 插帧设置（仅视频模式使用；图片模式忽略）
+struct InterpolationSettings
+{
+	InterpolationMode m_mode = InterpolationMode::OFF;
 };
 
 // 放大倍数枚举
@@ -126,6 +181,7 @@ struct MediaSettings
 	ProcessMode m_process_mode = ProcessMode::SINGLE_FILE; // 处理模式
 	VideoEncoding m_video_encoding = VideoEncoding::H264;  // 视频编码格式
 	VideoQuality m_video_quality = VideoQuality::BALANCED; // 视频编码质量
+	InterpolationSettings m_interpolation;				   // 视频插帧
 };
 
 // ---------------------------------------------------------------------------
@@ -182,6 +238,58 @@ model_file_name(ModelType v_type);
 //（对应 Python core.MODEL_DEFAULT_SCALE）
 int
 model_default_scale(ModelType v_type);
+
+// ---------------------------------------------------------------------------
+// 引擎族 / 模型描述表 / 视频插帧（多引擎扩展，video2x 风格能力）
+// ---------------------------------------------------------------------------
+// 全部引擎族（顺序即 UI 分组顺序）
+QList<EngineFamily>
+all_engine_families();
+
+// 引擎族对应的 bin 子目录名 / 可执行文件名（"realesrgan" /
+// "realesrgan-ncnn-vulkan.exe"）
+QString
+engine_family_name(EngineFamily v_family);
+QString
+engine_executable_name(EngineFamily v_family);
+
+// 引擎族显示名（翻译文本，供设置页 / 模型下拉分组使用）
+QString
+engine_family_to_string(EngineFamily v_family);
+
+EngineFamily
+string_to_engine_family(const QString &v_str);
+
+// 模型静态描述（越界 / 未知枚举回退到 REAL_ESRGAN_X4PLUS 的描述）
+const ModelDescriptor &
+model_descriptor(ModelType v_type);
+
+// 某个引擎族支持的全部模型（UI 按引擎分组枚举）
+QList<ModelType>
+model_types_for_engine(EngineFamily v_engine);
+
+// 全部模型（顺序即 UI 展示顺序）
+QList<ModelType>
+all_model_types();
+
+// 模型是否支持指定倍数；clamp 版本返回最接近的受支持倍数
+bool
+model_supports_scale(ModelType v_type, int v_scale);
+int
+model_clamp_scale(ModelType v_type, int v_scale);
+
+// 插帧模式 <-> 展示文本 / 帧率倍数
+QString
+interpolation_mode_to_string(InterpolationMode v_mode);
+InterpolationMode
+string_to_interpolation_mode(const QString &v_str);
+int
+interpolation_multiplier(InterpolationMode v_mode);
+
+// 插帧引擎（rife）的模型目录名（相对 bin/rife/，默认 rife-v4.6）
+QString
+interpolation_model_directory();
+
 
 // 输出格式对应的文件扩展名（"原格式" 返回空串表示沿用输入格式）
 QString
