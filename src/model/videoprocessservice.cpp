@@ -205,8 +205,9 @@ engine_ready_for_model(const QString &v_bin_dir, ModelType v_model, int v_scale,
 	return true;
 }
 
-// 拆帧前校验插帧引擎与模型目录（仅插帧开启时调用）：缺引擎/模型时立即失败，
-// 不让用户白等拆帧与超分两个阶段。
+// 拆帧前校验插帧引擎与模型目录（仅插帧模式调用；插帧模式完全跳过超分，
+// 因此这是该模式唯一的前置引擎校验）：缺引擎/模型时立即失败，不让用户白等
+// 整段拆帧（可能长达数十分钟）。
 bool
 interpolation_ready(const QString &v_bin_dir, QString *v_error)
 {
@@ -355,24 +356,46 @@ class VideoJobWorker : public QObject
 			return true; // collect_inputs 已 emit finished(false, ...)
 		}
 
-		// 拆帧前先确认引擎与所选模型文件存在：缺引擎/模型时立即失败，
-		// 不让用户白等整段拆帧（4K 长视频帧序列可达数 GB）。
-		QString engine_error;
-		if (!engine_ready_for_model(
-				m_bin_directory, m_request.m_settings.m_basic.m_model_type,
-				scale_multiplier(m_request.m_settings.m_basic.m_scale_factor),
-				&engine_error))
+		// 视频处理方式互斥（domain::video_processing_mode()）：
+		//   - UPSCALE：拆帧前确认超分引擎与所选模型文件存在：缺引擎/模型时
+		//     立即失败，不让用户白等整段拆帧（4K 长视频帧序列可达数 GB）；
+		//   - INTERPOLATE：插帧模式完全跳过超分，因此**不校验**超分引擎 /
+		//     模型，只在拆帧前确认 RIFE 引擎与模型目录，避免白拆帧（可能长达
+		//     数十分钟）后才发现 rife 不可用。
+		const VideoProcessingMode video_mode
+			= video_processing_mode(m_request.m_settings);
+		const int video_interpolation_factor
+			= (video_mode == VideoProcessingMode::INTERPOLATE)
+				  ? interpolation_multiplier(
+						m_request.m_settings.m_interpolation.m_mode)
+				  : 1;
+		if (video_mode == VideoProcessingMode::INTERPOLATE)
 		{
-			return finish(false, QCoreApplication::translate("VideoJobWorker",
-															 "处理失败: %1")
-									 .arg(engine_error));
+			LOG_INFO(
+				QStringLiteral(
+					"Video processing mode: interpolate (x%1, upscale skipped)")
+					.arg(video_interpolation_factor));
 		}
-
-		// 插帧开启时同样在拆帧前校验插帧引擎与模型目录：避免白跑拆帧 + 超分
-		// 两个阶段（可能长达数十分钟）后才发现 rife 不可用。
-		if (interpolation_multiplier(
-				m_request.m_settings.m_interpolation.m_mode)
-			> 1)
+		else
+		{
+			LOG_INFO(QStringLiteral(
+				"Video processing mode: upscale (interpolation off)"));
+		}
+		if (video_mode == VideoProcessingMode::UPSCALE)
+		{
+			QString engine_error;
+			if (!engine_ready_for_model(
+					m_bin_directory, m_request.m_settings.m_basic.m_model_type,
+					scale_multiplier(
+						m_request.m_settings.m_basic.m_scale_factor),
+					&engine_error))
+			{
+				return finish(false, QCoreApplication::translate(
+										 "VideoJobWorker", "处理失败: %1")
+										 .arg(engine_error));
+			}
+		}
+		else
 		{
 			QString interpolation_error;
 			if (!interpolation_ready(m_bin_directory, &interpolation_error))
@@ -652,16 +675,23 @@ class VideoJobWorker : public QObject
 			return false;
 		}
 
-		// 阶段进度映射：
-		//   插帧关闭：拆帧 0-10% / 超分 10-85% / 编码 85-100%（与改造前一致）
-		//   插帧开启：拆帧 0-10% / 超分 10-70% / 插帧 70-90% / 编码 90-100%
-		const int interpolation_factor = interpolation_multiplier(
-			effective_settings.m_interpolation.m_mode);
-		const bool interpolation_enabled = interpolation_factor > 1;
-		const double decode_progress_end = 10.0;
-		const double upscale_progress_end = interpolation_enabled ? 70.0 : 85.0;
+		// 视频处理方式互斥（domain::video_processing_mode()），阶段进度映射：
+		//   超分模式（插帧关闭）：拆帧 0-10% / 超分 10-85% / 编码 85-100%，
+		//     与改造前完全一致；
+		//   插帧模式（不做超分）：拆帧 0-15% / 插帧 15-90% / 编码 90-100%，
+		//     插帧输入为原始拆帧目录，输出保持原分辨率，帧数与帧率 ×倍数。
+		const VideoProcessingMode video_mode
+			= video_processing_mode(effective_settings);
+		const bool interpolate_mode
+			= (video_mode == VideoProcessingMode::INTERPOLATE);
+		const int interpolation_factor
+			= interpolate_mode ? interpolation_multiplier(
+									 effective_settings.m_interpolation.m_mode)
+							   : 1;
+		const double decode_progress_end = interpolate_mode ? 15.0 : 10.0;
+		const double upscale_progress_end = 85.0;
 		const double interpolation_progress_end
-			= interpolation_enabled ? 90.0 : upscale_progress_end;
+			= interpolate_mode ? 90.0 : upscale_progress_end;
 		const double encode_progress_start = interpolation_progress_end;
 
 		const auto map_progress = [this, v_index](double v_stage_percent)
@@ -720,7 +750,9 @@ class VideoJobWorker : public QObject
 		const QString frames_dir = temp_dir.filePath(QStringLiteral("frames"));
 		const QString processed_dir
 			= temp_dir.filePath(QStringLiteral("processed"));
-		if (!QDir().mkpath(frames_dir) || !QDir().mkpath(processed_dir))
+		// 插帧模式完全跳过超分：不创建超分产物目录（processed_dir）。
+		if (!QDir().mkpath(frames_dir)
+			|| (!interpolate_mode && !QDir().mkpath(processed_dir)))
 		{
 			m_last_error = QCoreApplication::translate(
 				"VideoJobWorker", "无法创建拆帧 / 超分临时目录");
@@ -777,338 +809,357 @@ class VideoJobWorker : public QObject
 			return false;
 		}
 
-		// ------------------------------------------------------------------
-		// 阶段 2：调用所选超分引擎对帧目录批量超分
-		//
-		// 多引擎：模型所属引擎族（Real-ESRGAN / Real-CUGAN / waifu2x / RealSR）
-		// 决定可执行文件与模型目录；Real-ESRGAN 的参数与改造前逐字符一致。
-		//
-		// TDR 加固（task-34）：
-		//   - 参数由 ExeCommand 固定为安全默认（-t 256 / -j 1:1:2，总是显式）；
-		//   - 引擎异常退出（0xC0000409/crash）时清理半成品帧，用更保守的
-		//     -t 128 / -j 1:1:1 自动重试一次；成功按正常路径收尾，不重复计数；
-		//   - 重试只覆盖本次引擎调用，不写回用户设置。
-		// ------------------------------------------------------------------
-		const ModelType model_type = m_request.m_settings.m_basic.m_model_type;
-		const EngineFamily model_engine = model_descriptor(model_type).m_engine;
-		const QString engine_exe
-			= ExeCommand::engine_info(m_bin_directory, model_engine)
-				  .m_executable;
-
-		// 视频帧按批调用引擎（对齐旧 Python 版 image_batch.py 的 50 帧/批）。
-		const QStringList frame_files
-			= QDir(frames_dir)
-				  .entryList(QStringList() << QStringLiteral("frame*.png"),
-							 QDir::Files, QDir::Name);
-		if (frame_files.size() != frame_count)
+		// 阶段 2/3：超分与插帧互斥执行（domain::video_processing_mode()）。
+		//   - 超分模式（插帧关闭）：对拆帧目录批量超分（frames_dir →
+		//     processed_dir），与改造前完全一致；
+		//   - 插帧模式（不做超分）：完全跳过本阶段，直接对**原始拆帧目录**
+		//     插帧（原分辨率输出），见下方「阶段 2'」。
+		if (!interpolate_mode)
 		{
-			m_last_error = QCoreApplication::translate(
-							   "VideoJobWorker",
-							   "拆帧结果数量不一致（应为 %1 帧，实际 %2 帧）")
-							   .arg(frame_count)
-							   .arg(frame_files.size());
-			return false;
-		}
-		const int batch_count
-			= (frame_files.size() + K_VIDEO_ENGINE_BATCH_FRAMES - 1)
-			  / K_VIDEO_ENGINE_BATCH_FRAMES;
-		const QString batches_root
-			= temp_dir.filePath(QStringLiteral("batches"));
-		if (!QDir().mkpath(batches_root))
-		{
-			m_last_error = QCoreApplication::translate(
-							   "VideoJobWorker", "无法创建视频帧批处理目录: %1")
-							   .arg(batches_root);
-			return false;
-		}
-		LOG_INFO(QStringLiteral("Video engine batching: %1 frames in %2 "
-								"batch(es) of <= %3")
-					 .arg(frame_count)
-					 .arg(batch_count)
-					 .arg(K_VIDEO_ENGINE_BATCH_FRAMES));
+			// ------------------------------------------------------------------
+			// 阶段 2：调用所选超分引擎对帧目录批量超分
+			//
+			// 多引擎：模型所属引擎族（Real-ESRGAN / Real-CUGAN / waifu2x / RealSR）
+			// 决定可执行文件与模型目录；Real-ESRGAN 的参数与改造前逐字符一致。
+			//
+			// TDR 加固（task-34）：
+			//   - 参数由 ExeCommand 固定为安全默认（-t 256 / -j 1:1:2，总是显式）；
+			//   - 引擎异常退出（0xC0000409/crash）时清理半成品帧，用更保守的
+			//     -t 128 / -j 1:1:1 自动重试一次；成功按正常路径收尾，不重复计数；
+			//   - 重试只覆盖本次引擎调用，不写回用户设置。
+			// ------------------------------------------------------------------
+			const ModelType model_type
+				= m_request.m_settings.m_basic.m_model_type;
+			const EngineFamily model_engine
+				= model_descriptor(model_type).m_engine;
+			const QString engine_exe
+				= ExeCommand::engine_info(m_bin_directory, model_engine)
+					  .m_executable;
 
-		const auto build_engine_args
-			= [this, model_type, model_engine](const QString &v_input_dir,
-											   const QString &v_output_dir,
-											   bool v_safe_retry)
-		{
-			return ExeCommand::upscale_arguments(
-				model_engine, v_input_dir, v_output_dir, model_type,
-				scale_multiplier(m_request.m_settings.m_basic.m_scale_factor),
-				QStringLiteral("png"),
-				m_request.m_settings.m_advanced.m_gpu_device,
-				m_request.m_settings.m_advanced.m_tta_mode,
-				m_request.m_settings.m_advanced.m_tile_size,
-				m_request.m_settings.m_advanced.m_thread_count,
-				ExeCommand::models_directory(m_bin_directory, model_type),
-				v_safe_retry);
-		};
-
-		struct EngineAttemptResult
-		{
-			bool m_started = false;
-			bool m_ok = false;
-			int m_exit_code = 0;
-			// 批准备阶段（建批目录/复制帧）的具体失败原因：与引擎 stderr 失败
-			// 标记分开保存，避免最终通用文案覆盖磁盘/权限类可操作原因。
-			QString m_prepare_error;
-			QStringList m_failures;
-		};
-
-		const auto run_engine_attempt
-			= [this, &map_progress, frame_count, &engine_exe, &processed_dir,
-			   &frames_dir, &build_engine_args, &frame_files, &batches_root,
-			   batch_count, decode_progress_end,
-			   upscale_progress_end](bool v_safe_retry)
-		{
-			EngineAttemptResult result;
-			BatchProgressWatcher watcher;
-			watcher.start(processed_dir, frame_count, MediaKind::IMAGE);
-			QObject::connect(
-				&watcher, &BatchProgressWatcher::processed_count_changed, this,
-				[&map_progress, frame_count, decode_progress_end,
-				 upscale_progress_end](int v_done)
-				{
-					if (frame_count > 0)
-					{
-						map_progress(
-							decode_progress_end
-							+ (upscale_progress_end - decode_progress_end)
-								  * v_done / frame_count);
-					}
-				},
-				Qt::DirectConnection);
-
-			// 暂停 / 取消在每一批引擎运行期间通过定时轮询生效。
-			QTimer control_timer;
-			control_timer.setInterval(100);
-			ExeRunner *active_runner = nullptr;
-			QObject::connect(
-				&control_timer, &QTimer::timeout, this,
-				[this, &active_runner]()
-				{
-					if (active_runner == nullptr)
-					{
-						return;
-					}
-					if (cancel_requested())
-					{
-						active_runner->stop();
-						return;
-					}
-					if (pause_requested()
-						&& active_runner->state() == ProcessState::RUNNING)
-					{
-						active_runner->pause();
-					}
-					else if (!pause_requested()
-							 && active_runner->state() == ProcessState::PAUSED)
-					{
-						active_runner->resume();
-					}
-				});
-			control_timer.start();
-
-			for (int batch_index = 0; batch_index < batch_count; ++batch_index)
+			// 视频帧按批调用引擎（对齐旧 Python 版 image_batch.py 的 50 帧/批）。
+			const QStringList frame_files
+				= QDir(frames_dir)
+					  .entryList(QStringList() << QStringLiteral("frame*.png"),
+								 QDir::Files, QDir::Name);
+			if (frame_files.size() != frame_count)
 			{
-				if (cancel_requested())
-				{
-					break;
-				}
-				const int first = batch_index * K_VIDEO_ENGINE_BATCH_FRAMES;
-				const int last = qMin(first + K_VIDEO_ENGINE_BATCH_FRAMES,
-									  frame_files.size());
-				const QString batch_dir
-					= QDir(batches_root)
-						  .filePath(
-							  QStringLiteral("batch_%1").arg(batch_index));
-				QDir(batch_dir).removeRecursively();
-				if (!QDir().mkpath(batch_dir))
-				{
-					result.m_ok = false;
-					result.m_prepare_error
-						= QCoreApplication::translate(
-							  "VideoJobWorker", "无法创建视频帧批处理目录: %1")
-							  .arg(batch_dir);
-					result.m_failures << result.m_prepare_error;
-					break;
-				}
-				bool copied = true;
-				for (int file_index = first; file_index < last; ++file_index)
-				{
-					// 复制 50 帧可能是数十~数百 MB 的慢盘 IO：逐帧响应暂停/
-					// 取消，避免停止/关闭要等整批复制完成（A-8 取消粒度）。
-					wait_while_paused();
-					if (cancel_requested())
-					{
-						break;
-					}
-					const QString name = frame_files.at(file_index);
-					const QString source = QDir(frames_dir).filePath(name);
-					const QString target = QDir(batch_dir).filePath(name);
-					if (!QFile::copy(source, target))
-					{
-						copied = false;
-						break;
-					}
-				}
-				if (!copied)
-				{
-					result.m_ok = false;
-					result.m_prepare_error
-						= QCoreApplication::translate(
-							  "VideoJobWorker",
-							  "复制视频帧到批处理目录失败: %1")
-							  .arg(batch_dir);
-					result.m_failures << result.m_prepare_error;
-					QDir(batch_dir).removeRecursively();
-					break;
-				}
-				// 复制期间用户可能点了停止：不能再启动下一批引擎。
-				if (cancel_requested())
-				{
-					QDir(batch_dir).removeRecursively();
-					break;
-				}
+				m_last_error
+					= QCoreApplication::translate(
+						  "VideoJobWorker",
+						  "拆帧结果数量不一致（应为 %1 帧，实际 %2 帧）")
+						  .arg(frame_count)
+						  .arg(frame_files.size());
+				return false;
+			}
+			const int batch_count
+				= (frame_files.size() + K_VIDEO_ENGINE_BATCH_FRAMES - 1)
+				  / K_VIDEO_ENGINE_BATCH_FRAMES;
+			const QString batches_root
+				= temp_dir.filePath(QStringLiteral("batches"));
+			if (!QDir().mkpath(batches_root))
+			{
+				m_last_error
+					= QCoreApplication::translate(
+						  "VideoJobWorker", "无法创建视频帧批处理目录: %1")
+						  .arg(batches_root);
+				return false;
+			}
+			LOG_INFO(QStringLiteral("Video engine batching: %1 frames in %2 "
+									"batch(es) of <= %3")
+						 .arg(frame_count)
+						 .arg(batch_count)
+						 .arg(K_VIDEO_ENGINE_BATCH_FRAMES));
 
-				LOG_INFO(QStringLiteral("Video engine batch %1/%2: %3 frame(s)")
-							 .arg(batch_index + 1)
-							 .arg(batch_count)
-							 .arg(last - first));
+			const auto build_engine_args
+				= [this, model_type, model_engine](const QString &v_input_dir,
+												   const QString &v_output_dir,
+												   bool v_safe_retry)
+			{
+				return ExeCommand::upscale_arguments(
+					model_engine, v_input_dir, v_output_dir, model_type,
+					scale_multiplier(
+						m_request.m_settings.m_basic.m_scale_factor),
+					QStringLiteral("png"),
+					m_request.m_settings.m_advanced.m_gpu_device,
+					m_request.m_settings.m_advanced.m_tta_mode,
+					m_request.m_settings.m_advanced.m_tile_size,
+					m_request.m_settings.m_advanced.m_thread_count,
+					ExeCommand::models_directory(m_bin_directory, model_type),
+					v_safe_retry);
+			};
 
-				ExeRunner engine_runner;
-				active_runner = &engine_runner;
-				QEventLoop engine_loop;
-				bool engine_ok = false;
-				int engine_exit_code = 0;
-				QStringList engine_failures;
+			struct EngineAttemptResult
+			{
+				bool m_started = false;
+				bool m_ok = false;
+				int m_exit_code = 0;
+				// 批准备阶段（建批目录/复制帧）的具体失败原因：与引擎 stderr 失败
+				// 标记分开保存，避免最终通用文案覆盖磁盘/权限类可操作原因。
+				QString m_prepare_error;
+				QStringList m_failures;
+			};
+
+			const auto run_engine_attempt
+				= [this, &map_progress, frame_count, &engine_exe,
+				   &processed_dir, &frames_dir, &build_engine_args,
+				   &frame_files, &batches_root, batch_count,
+				   decode_progress_end, upscale_progress_end](bool v_safe_retry)
+			{
+				EngineAttemptResult result;
+				BatchProgressWatcher watcher;
+				watcher.start(processed_dir, frame_count, MediaKind::IMAGE);
 				QObject::connect(
-					&engine_runner, &ExeRunner::finished, &engine_loop,
-					[&engine_loop, &engine_ok, &engine_exit_code,
-					 &engine_failures](bool v_ok, int v_exit_code,
-									   const QStringList &v_failures)
+					&watcher, &BatchProgressWatcher::processed_count_changed,
+					this,
+					[&map_progress, frame_count, decode_progress_end,
+					 upscale_progress_end](int v_done)
 					{
-						engine_ok = v_ok;
-						engine_exit_code = v_exit_code;
-						engine_failures = v_failures;
-						engine_loop.quit();
-					});
-				QObject::connect(
-					&engine_runner, &ExeRunner::stopped, &engine_loop,
-					[&engine_loop]() { engine_loop.quit(); },
+						if (frame_count > 0)
+						{
+							map_progress(
+								decode_progress_end
+								+ (upscale_progress_end - decode_progress_end)
+									  * v_done / frame_count);
+						}
+					},
 					Qt::DirectConnection);
 
-				result.m_started = true;
-				engine_runner.start(
-					engine_exe,
-					build_engine_args(batch_dir, processed_dir, v_safe_retry));
-				engine_loop.exec();
-				active_runner = nullptr;
-				QDir(batch_dir).removeRecursively();
+				// 暂停 / 取消在每一批引擎运行期间通过定时轮询生效。
+				QTimer control_timer;
+				control_timer.setInterval(100);
+				ExeRunner *active_runner = nullptr;
+				QObject::connect(&control_timer, &QTimer::timeout, this,
+								 [this, &active_runner]()
+								 {
+									 if (active_runner == nullptr)
+									 {
+										 return;
+									 }
+									 if (cancel_requested())
+									 {
+										 active_runner->stop();
+										 return;
+									 }
+									 if (pause_requested()
+										 && active_runner->state()
+												== ProcessState::RUNNING)
+									 {
+										 active_runner->pause();
+									 }
+									 else if (!pause_requested()
+											  && active_runner->state()
+													 == ProcessState::PAUSED)
+									 {
+										 active_runner->resume();
+									 }
+								 });
+				control_timer.start();
 
-				if (!engine_ok)
+				for (int batch_index = 0; batch_index < batch_count;
+					 ++batch_index)
 				{
-					result.m_ok = false;
-					result.m_exit_code = engine_exit_code;
+					if (cancel_requested())
+					{
+						break;
+					}
+					const int first = batch_index * K_VIDEO_ENGINE_BATCH_FRAMES;
+					const int last = qMin(first + K_VIDEO_ENGINE_BATCH_FRAMES,
+										  frame_files.size());
+					const QString batch_dir
+						= QDir(batches_root)
+							  .filePath(
+								  QStringLiteral("batch_%1").arg(batch_index));
+					QDir(batch_dir).removeRecursively();
+					if (!QDir().mkpath(batch_dir))
+					{
+						result.m_ok = false;
+						result.m_prepare_error
+							= QCoreApplication::translate(
+								  "VideoJobWorker",
+								  "无法创建视频帧批处理目录: %1")
+								  .arg(batch_dir);
+						result.m_failures << result.m_prepare_error;
+						break;
+					}
+					bool copied = true;
+					for (int file_index = first; file_index < last;
+						 ++file_index)
+					{
+						// 复制 50 帧可能是数十~数百 MB 的慢盘 IO：逐帧响应暂停/
+						// 取消，避免停止/关闭要等整批复制完成（A-8 取消粒度）。
+						wait_while_paused();
+						if (cancel_requested())
+						{
+							break;
+						}
+						const QString name = frame_files.at(file_index);
+						const QString source = QDir(frames_dir).filePath(name);
+						const QString target = QDir(batch_dir).filePath(name);
+						if (!QFile::copy(source, target))
+						{
+							copied = false;
+							break;
+						}
+					}
+					if (!copied)
+					{
+						result.m_ok = false;
+						result.m_prepare_error
+							= QCoreApplication::translate(
+								  "VideoJobWorker",
+								  "复制视频帧到批处理目录失败: %1")
+								  .arg(batch_dir);
+						result.m_failures << result.m_prepare_error;
+						QDir(batch_dir).removeRecursively();
+						break;
+					}
+					// 复制期间用户可能点了停止：不能再启动下一批引擎。
+					if (cancel_requested())
+					{
+						QDir(batch_dir).removeRecursively();
+						break;
+					}
+
+					LOG_INFO(
+						QStringLiteral("Video engine batch %1/%2: %3 frame(s)")
+							.arg(batch_index + 1)
+							.arg(batch_count)
+							.arg(last - first));
+
+					ExeRunner engine_runner;
+					active_runner = &engine_runner;
+					QEventLoop engine_loop;
+					bool engine_ok = false;
+					int engine_exit_code = 0;
+					QStringList engine_failures;
+					QObject::connect(
+						&engine_runner, &ExeRunner::finished, &engine_loop,
+						[&engine_loop, &engine_ok, &engine_exit_code,
+						 &engine_failures](bool v_ok, int v_exit_code,
+										   const QStringList &v_failures)
+						{
+							engine_ok = v_ok;
+							engine_exit_code = v_exit_code;
+							engine_failures = v_failures;
+							engine_loop.quit();
+						});
+					QObject::connect(
+						&engine_runner, &ExeRunner::stopped, &engine_loop,
+						[&engine_loop]() { engine_loop.quit(); },
+						Qt::DirectConnection);
+
+					result.m_started = true;
+					engine_runner.start(
+						engine_exe, build_engine_args(batch_dir, processed_dir,
+													  v_safe_retry));
+					engine_loop.exec();
+					active_runner = nullptr;
+					QDir(batch_dir).removeRecursively();
+
+					if (!engine_ok)
+					{
+						result.m_ok = false;
+						result.m_exit_code = engine_exit_code;
+						result.m_failures += engine_failures;
+						break;
+					}
+					// 引擎退出码不可信（失败也常返回 0），成功批次同样累积 stderr
+					// 失败标记，由最终判定按 "产物 + 关键字" 策略统一处理；A-8 分批
+					// 不得丢弃任一成功批次里的失败标记。
 					result.m_failures += engine_failures;
-					break;
+					result.m_ok = true;
 				}
-				// 引擎退出码不可信（失败也常返回 0），成功批次同样累积 stderr
-				// 失败标记，由最终判定按 "产物 + 关键字" 策略统一处理；A-8 分批
-				// 不得丢弃任一成功批次里的失败标记。
-				result.m_failures += engine_failures;
-				result.m_ok = true;
-			}
-			control_timer.stop();
-			watcher.stop();
-			return result;
-		};
+				control_timer.stop();
+				watcher.stop();
+				return result;
+			};
 
-		EngineAttemptResult attempt = run_engine_attempt(false);
-		if (cancel_requested())
-		{
-			return false;
-		}
-
-		int upscaled_count = count_png_files(processed_dir);
-		bool retried = false;
-		if (!attempt.m_ok && is_engine_crash_exit(attempt.m_exit_code))
-		{
-			retried = true;
-			LOG_WARNING(
-				QStringLiteral("Engine crashed (exit code %1) while upscaling "
-							   "frames, retrying once with safe args "
-							   "(-t %2, -j %3)")
-					.arg(attempt.m_exit_code)
-					.arg(safe_retry_tile_size())
-					.arg(safe_retry_thread_count()));
-			// 清理半成品帧（保留拆帧结果），进度回到引擎阶段起点。
-			QDir(processed_dir).removeRecursively();
-			(void)QDir().mkpath(processed_dir);
-			map_progress(decode_progress_end);
-			attempt = run_engine_attempt(true);
+			EngineAttemptResult attempt = run_engine_attempt(false);
 			if (cancel_requested())
 			{
 				return false;
 			}
-			upscaled_count = count_png_files(processed_dir);
-		}
 
-		const bool engine_ok = attempt.m_ok;
-		const int engine_exit_code = attempt.m_exit_code;
-		const QStringList engine_failures = attempt.m_failures;
-		if (!engine_ok || !engine_failures.isEmpty()
-			|| upscaled_count != frame_count)
-		{
-			// 批准备失败（建批目录/复制帧，典型磁盘满）优先使用具体原因：
-			// 不能被下面的通用帧数/退出码文案覆盖。
-			QString reason = attempt.m_prepare_error;
-			if (reason.isEmpty())
+			int upscaled_count = count_png_files(processed_dir);
+			bool retried = false;
+			if (!attempt.m_ok && is_engine_crash_exit(attempt.m_exit_code))
 			{
-				for (const QString &failure : engine_failures)
+				retried = true;
+				LOG_WARNING(QStringLiteral(
+								"Engine crashed (exit code %1) while upscaling "
+								"frames, retrying once with safe args "
+								"(-t %2, -j %3)")
+								.arg(attempt.m_exit_code)
+								.arg(safe_retry_tile_size())
+								.arg(safe_retry_thread_count()));
+				// 清理半成品帧（保留拆帧结果），进度回到引擎阶段起点。
+				QDir(processed_dir).removeRecursively();
+				(void)QDir().mkpath(processed_dir);
+				map_progress(decode_progress_end);
+				attempt = run_engine_attempt(true);
+				if (cancel_requested())
 				{
-					if (failure.contains(QStringLiteral("decode image"),
-										 Qt::CaseInsensitive))
+					return false;
+				}
+				upscaled_count = count_png_files(processed_dir);
+			}
+
+			const bool engine_ok = attempt.m_ok;
+			const int engine_exit_code = attempt.m_exit_code;
+			const QStringList engine_failures = attempt.m_failures;
+			if (!engine_ok || !engine_failures.isEmpty()
+				|| upscaled_count != frame_count)
+			{
+				// 批准备失败（建批目录/复制帧，典型磁盘满）优先使用具体原因：
+				// 不能被下面的通用帧数/退出码文案覆盖。
+				QString reason = attempt.m_prepare_error;
+				if (reason.isEmpty())
+				{
+					for (const QString &failure : engine_failures)
 					{
-						reason = QCoreApplication::translate(
-							"VideoJobWorker", "引擎无法解码帧图片");
-						break;
-					}
-					if (failure.contains(QStringLiteral("encode image"),
-										 Qt::CaseInsensitive))
-					{
-						reason = QCoreApplication::translate(
-							"VideoJobWorker", "引擎无法编码超分帧图片");
-						break;
+						if (failure.contains(QStringLiteral("decode image"),
+											 Qt::CaseInsensitive))
+						{
+							reason = QCoreApplication::translate(
+								"VideoJobWorker", "引擎无法解码帧图片");
+							break;
+						}
+						if (failure.contains(QStringLiteral("encode image"),
+											 Qt::CaseInsensitive))
+						{
+							reason = QCoreApplication::translate(
+								"VideoJobWorker", "引擎无法编码超分帧图片");
+							break;
+						}
 					}
 				}
+				if (reason.isEmpty() && !engine_failures.isEmpty())
+				{
+					reason = engine_failures.first();
+				}
+				if (reason.isEmpty())
+				{
+					reason = QCoreApplication::translate(
+								 "VideoJobWorker",
+								 "帧超分未完成（应为 %1 帧，实际 %2 帧，"
+								 "退出码 %3）")
+								 .arg(frame_count)
+								 .arg(upscaled_count)
+								 .arg(engine_exit_code);
+				}
+				if (retried)
+				{
+					reason = QCoreApplication::translate(
+								 "VideoJobWorker",
+								 "引擎崩溃，已用安全参数重试仍失败（%1）")
+								 .arg(reason);
+				}
+				m_last_error = reason;
+				return false;
 			}
-			if (reason.isEmpty() && !engine_failures.isEmpty())
-			{
-				reason = engine_failures.first();
-			}
-			if (reason.isEmpty())
-			{
-				reason = QCoreApplication::translate(
-							 "VideoJobWorker",
-							 "帧超分未完成（应为 %1 帧，实际 %2 帧，"
-							 "退出码 %3）")
-							 .arg(frame_count)
-							 .arg(upscaled_count)
-							 .arg(engine_exit_code);
-			}
-			if (retried)
-			{
-				reason = QCoreApplication::translate(
-							 "VideoJobWorker",
-							 "引擎崩溃，已用安全参数重试仍失败（%1）")
-							 .arg(reason);
-			}
-			m_last_error = reason;
-			return false;
-		}
 
-		map_progress(upscale_progress_end);
+			map_progress(upscale_progress_end);
+		}
 
 		if (cancel_requested())
 		{
@@ -1116,12 +1167,14 @@ class VideoJobWorker : public QObject
 		}
 
 		// ------------------------------------------------------------------
-		// 阶段 3：RIFE 插帧（可选，阶段 4 编码前的最后一帧处理步骤）
+		// 阶段 2'（仅插帧模式）：RIFE 插帧 —— 超分与插帧互斥，插帧输入是
+		// **原始拆帧目录**（不做超分，输出保持原分辨率）。
 		//
 		// 帧率语义：输出帧数 = 输入帧数 × 倍数，输出帧率 = 原帧率 × 倍数；
 		// 时长不变，因此原音频可以沿用（stream copy）。
 		// 取消 / 暂停沿用与超分阶段一致的语义：取消经 ExeRunner 终止进程树，
-		// 暂停挂起引擎进程树；崩溃重试在 FrameInterpolator 内部完成。
+		// 暂停挂起引擎进程树；崩溃重试与 50 帧/批分批（批间 ExeRunner gate
+		// 冷却）在 FrameInterpolator 内部完成。
 		// ------------------------------------------------------------------
 		QString encode_frames_dir = processed_dir;
 		int output_frame_count = frame_count;
@@ -1129,7 +1182,7 @@ class VideoJobWorker : public QObject
 		int output_frame_rate_num = media_info.m_video.m_frame_rate_num;
 		int output_frame_rate_den = media_info.m_video.m_frame_rate_den;
 
-		if (interpolation_enabled)
+		if (interpolate_mode)
 		{
 			const QString interpolated_dir
 				= temp_dir.filePath(QStringLiteral("interpolated"));
@@ -1143,16 +1196,16 @@ class VideoJobWorker : public QObject
 
 			FrameInterpolator interpolator;
 			interpolator.set_progress_callback(
-				[this, &map_progress, upscale_progress_end,
+				[this, &map_progress, decode_progress_end,
 				 interpolation_progress_end](int v_done, int v_total)
 				{
 					wait_while_paused();
 					if (v_total > 0)
 					{
-						map_progress(upscale_progress_end
-									 + (interpolation_progress_end
-										- upscale_progress_end)
-										   * v_done / v_total);
+						map_progress(
+							decode_progress_end
+							+ (interpolation_progress_end - decode_progress_end)
+								  * v_done / v_total);
 					}
 				});
 			interpolator.set_cancel_checker([this]()
@@ -1161,7 +1214,9 @@ class VideoJobWorker : public QObject
 										   { return pause_requested(); });
 
 			FrameInterpolator::Options interpolation_options;
-			interpolation_options.m_input_dir = processed_dir;
+			// 关键：插帧模式的输入是原始拆帧目录（超分被跳过，输出保持原
+			// 分辨率）；超分产物目录 processed_dir 在该模式下不存在。
+			interpolation_options.m_input_dir = frames_dir;
 			interpolation_options.m_output_dir = interpolated_dir;
 			interpolation_options.m_model_dir
 				= QDir(
@@ -1179,7 +1234,8 @@ class VideoJobWorker : public QObject
 				= FrameInterpolator::target_frame_count(frame_count,
 														interpolation_factor);
 
-			LOG_INFO(QStringLiteral("Interpolating video frames: %1 x%2 -> %3")
+			LOG_INFO(QStringLiteral("Interpolating video frames (interpolation "
+									"mode, upscale skipped): %1 x%2 -> %3")
 						 .arg(frame_count)
 						 .arg(interpolation_factor)
 						 .arg(interpolation_options.m_expected_frames));

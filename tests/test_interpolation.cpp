@@ -3,12 +3,15 @@
 //
 // 覆盖三层：
 //   1. 纯逻辑：插帧设置枚举 / 倍数换算、目标帧数、帧率有理数约分、参数矩阵、
-//      执行器 Options 默认值；
+//      执行器 Options 默认值；视频处理方式「超分 / 插帧互斥」契约
+//      （video_processing_mode()）与插帧模式的管线分支纯逻辑断言；
 //   2. 执行器错误路径（不启动引擎）：引擎缺失、输入帧目录为空 / 帧数不足 /
 //      帧尺寸不一致时给出可读错误；
 //   3. 真实引擎用例（设置 RESR_TEST_ENGINE=1 且 bin/rife 可用时运行）：
 //      8 帧 PNG → 2 倍 16 帧 / 4 倍 32 帧，帧数 / 命名 / 进度断言；取消 / 暂停 /
-//      崩溃重试用例。
+//      崩溃重试用例；视频端到端：
+//        - 插帧模式：跳过超分、保持原分辨率，帧数 / 帧率 ×倍数、时长不变；
+//        - 超分模式（插帧关闭）：行为与改造前一致（超分尺寸、原帧率）。
 //
 // 真实引擎用例默认 QSKIP（与 test_pipeline.cpp 的 engine_available() 语义一致）。
 // ============================================================================
@@ -171,16 +174,19 @@ frame_files(const QString &v_dir)
 												QStringLiteral("png"));
 }
 
-// 视频端到端用例额外依赖真实超分引擎与动漫视频模型；缺任何一项都 QSKIP，
-// 避免把「引擎未安装」误判成插帧链路失败。
+// 插帧模式端到端（互斥：跳过超分）只依赖 RIFE 引擎 + 编码器，不校验超分
+// 引擎 / 模型；缺引擎时 QSKIP，避免把「引擎未安装」误判成链路失败。
 QString
-video_pipeline_unavailable_reason()
+interpolation_pipeline_unavailable_reason()
 {
-	const QString interpolation_reason = engine_unavailable_reason();
-	if (!interpolation_reason.isEmpty())
-	{
-		return interpolation_reason;
-	}
+	return engine_unavailable_reason();
+}
+
+// 超分模式（插帧关闭）端到端与改造前一致，依赖真实超分引擎与动漫视频模型；
+// 缺任何一项都 QSKIP，避免把「引擎未安装」误判成超分链路失败。
+QString
+upscale_pipeline_unavailable_reason()
+{
 	const QString bin = ExeCommand::discover_bin_directory();
 	const QFileInfo engine(ExeCommand::realesrgan_executable(bin));
 	if (!engine.isFile() || !engine.isExecutable())
@@ -217,6 +223,55 @@ video_settings(InterpolationMode v_interpolation)
 	settings.m_video_quality = VideoQuality::BALANCED;
 	settings.m_interpolation.m_mode = v_interpolation;
 	return settings;
+}
+
+// 用真实素材解码前 12 帧，编码成「无音频」源视频（640x480、12 帧、
+// 1199/50 fps ≈ 0.5s）：视频端到端用例共用，避免测试音轨把输出容器时长
+// 拉长，便于用容器时长确认「帧数 / 帧率」自洽。失败原因写入 v_error。
+bool
+create_source_video(const QString &v_work_dir, const QString &v_tag,
+					QString *v_output_path, QString *v_error)
+{
+	const QString source_frames
+		= path_in_dir(v_work_dir, QStringLiteral("source-frames-") + v_tag);
+	reset_dir(source_frames);
+	FrameDecoder decoder;
+	FrameDecoder::Options decode_options;
+	decode_options.m_max_frames = 12;
+	const QString input_file
+		= project_root() + QStringLiteral("/input/video/1.mp4");
+	if (!QFileInfo::exists(input_file))
+	{
+		*v_error = QStringLiteral("缺少测试素材 input/video/1.mp4");
+		return false;
+	}
+	const FrameDecoder::Result decode_result = decoder.decode_to_png_sequence(
+		input_file, source_frames, decode_options);
+	if (!decode_result.m_ok)
+	{
+		*v_error = decode_result.m_error.m_message;
+		return false;
+	}
+	(void)QDir().mkpath(v_work_dir);
+	const QString source_video = path_in_dir(
+		v_work_dir, QStringLiteral("source-") + v_tag + QStringLiteral(".mp4"));
+	(void)QFile::remove(source_video);
+	VideoEncoder encoder;
+	VideoEncoder::Options encode_options;
+	encode_options.m_encoding = VideoEncoding::H264;
+	encode_options.m_crf = 20;
+	encode_options.m_preset = QStringLiteral("veryfast");
+	encode_options.m_frame_rate_num = 1199;
+	encode_options.m_frame_rate_den = 50;
+	const VideoEncoder::Result encode_result = encoder.encode_png_sequence(
+		source_frames, source_video, encode_options);
+	if (!encode_result.m_ok)
+	{
+		*v_error = encode_result.m_error.m_message;
+		return false;
+	}
+	*v_output_path = source_video;
+	return true;
 }
 
 struct JobOutcome
@@ -309,6 +364,11 @@ class InterpolationTest : public QObject
 	interpolate_arguments_shape();
 	void
 	options_defaults();
+	// 视频处理方式「超分 / 插帧互斥」契约与插帧模式管线分支纯逻辑。
+	void
+	video_processing_mode_contract();
+	void
+	pipeline_interpolate_branch_contract();
 
 	// ---- 执行器错误路径（不启动引擎） ----
 	void
@@ -331,9 +391,11 @@ class InterpolationTest : public QObject
 	real_engine_pause_resume();
 	void
 	real_engine_bad_model_retries();
-	// ---- 视频管线端到端（超分 + 插帧 + 编码） ----
+	// ---- 视频管线端到端（超分 / 插帧互斥执行） ----
 	void
-	real_video_end_to_end_2x();
+	real_video_end_to_end_interpolate_2x();
+	void
+	real_video_end_to_end_upscale_unchanged();
 };
 
 void
@@ -476,6 +538,90 @@ InterpolationTest::options_defaults()
 	QVERIFY(!options.m_tta);
 	QVERIFY(options.m_input_dir.isEmpty());
 	QVERIFY(options.m_output_dir.isEmpty());
+	// 分批默认 50 帧/批（A-8 加固扩展到插帧，见 test_interpolation_batching）。
+	QCOMPARE(FrameInterpolator::k_default_batch_frames, 50);
+}
+
+void
+InterpolationTest::video_processing_mode_contract()
+{
+	// 契约（src/domain/mediasettings.h）：超分与插帧互斥。
+	//   插帧关闭 ⇒ UPSCALE（现有行为不变）；
+	//   插帧 X2 / X4 ⇒ INTERPOLATE（完全跳过超分、原分辨率输出）；
+	//   图片模式恒为 UPSCALE（图片不支持插帧）。
+	MediaSettings settings;
+	settings.m_kind = MediaKind::VIDEO;
+	settings.m_interpolation.m_mode = InterpolationMode::OFF;
+	QCOMPARE(video_processing_mode(settings), VideoProcessingMode::UPSCALE);
+	settings.m_interpolation.m_mode = InterpolationMode::X2;
+	QCOMPARE(video_processing_mode(settings), VideoProcessingMode::INTERPOLATE);
+	settings.m_interpolation.m_mode = InterpolationMode::X4;
+	QCOMPARE(video_processing_mode(settings), VideoProcessingMode::INTERPOLATE);
+
+	// 图片模式忽略插帧设置：恒走超分链路。
+	settings.m_kind = MediaKind::IMAGE;
+	QCOMPARE(video_processing_mode(settings), VideoProcessingMode::UPSCALE);
+	// 非法插帧枚举也不应把视频误判为插帧模式（OFF 兜底）。
+	settings.m_kind = MediaKind::VIDEO;
+	settings.m_interpolation.m_mode = InterpolationMode::OFF;
+	QCOMPARE(video_processing_mode(settings), VideoProcessingMode::UPSCALE);
+
+	// 日志用的非翻译 token。
+	QCOMPARE(video_processing_mode_token(VideoProcessingMode::UPSCALE),
+			 QStringLiteral("upscale"));
+	QCOMPARE(video_processing_mode_token(VideoProcessingMode::INTERPOLATE),
+			 QStringLiteral("interpolate"));
+}
+
+void
+InterpolationTest::pipeline_interpolate_branch_contract()
+{
+	// 插帧模式管线分支的纯逻辑断言（不启动引擎）：
+	//   拆帧 → 插帧（输入 = 原始拆帧目录）→ 编码（原分辨率）；
+	//   帧数 = 输入帧数 × 倍数，帧率 = 原帧率 × 倍数（有理数约分），
+	//   两者同时放大 ⇒ 时长不变，原音频可 stream copy。
+	const MediaSettings settings = video_settings(InterpolationMode::X2);
+	QCOMPARE(video_processing_mode(settings), VideoProcessingMode::INTERPOLATE);
+	const int multiplier
+		= interpolation_multiplier(settings.m_interpolation.m_mode);
+	QCOMPARE(multiplier, 2);
+	// 插帧模式不进入超分分支：video_processing_mode() 是唯一判定入口。
+	QVERIFY(video_processing_mode(settings)
+			== VideoProcessingMode::INTERPOLATE);
+	QCOMPARE(video_processing_mode_token(video_processing_mode(settings)),
+			 QStringLiteral("interpolate"));
+
+	// 输出帧数：与 VideoProcessService 传给 FrameInterpolator 的期望帧数
+	// 同一个换算入口（target_frame_count 与分批拼接总数一致）。
+	const int input_frames = 181;
+	QCOMPARE(FrameInterpolator::target_frame_count(input_frames, multiplier),
+			 input_frames * multiplier);
+	QCOMPARE(FrameInterpolator::batched_frame_count(input_frames, multiplier),
+			 input_frames * multiplier);
+
+	// 输出帧率：1199/50（23.976）×2 → 1199/25（47.952），约分后写容器时间基。
+	int num = 0;
+	int den = 1;
+	QVERIFY(
+		FrameInterpolator::scaled_frame_rate(1199, 50, multiplier, &num, &den));
+	QCOMPARE(num, 1199);
+	QCOMPARE(den, 25);
+
+	// 时长不变：帧数翻倍且帧率翻倍 → 2N / (2×fps) = N / fps。
+	const double source_duration
+		= static_cast<double>(input_frames) / (1199.0 / 50.0);
+	const double output_duration
+		= static_cast<double>(input_frames * multiplier) / (1199.0 / 25.0);
+	QVERIFY(qAbs(source_duration - output_duration) < 0.01);
+
+	// 4 倍同样只放大帧数 / 帧率（分辨率由「跳过超分」保证不变）。
+	const MediaSettings settings_x4 = video_settings(InterpolationMode::X4);
+	QCOMPARE(video_processing_mode(settings_x4),
+			 VideoProcessingMode::INTERPOLATE);
+	QCOMPARE(FrameInterpolator::target_frame_count(input_frames, 4),
+			 input_frames * 4);
+	QCOMPARE(FrameInterpolator::batched_frame_count(input_frames, 4),
+			 input_frames * 4);
 }
 
 void
@@ -817,9 +963,9 @@ InterpolationTest::real_engine_bad_model_retries()
 }
 
 void
-InterpolationTest::real_video_end_to_end_2x()
+InterpolationTest::real_video_end_to_end_interpolate_2x()
 {
-	const QString skip_reason = video_pipeline_unavailable_reason();
+	const QString skip_reason = interpolation_pipeline_unavailable_reason();
 	if (!skip_reason.isEmpty())
 	{
 		QSKIP(qPrintable(skip_reason));
@@ -829,30 +975,12 @@ InterpolationTest::real_video_end_to_end_2x()
 		QSKIP("当前 FFmpeg 构建缺少 libx264，跳过视频端到端用例");
 	}
 
-	// 1) 用真实素材解码 12 帧，编码成「无音频」源视频：避免测试音轨把输出
-	//    容器时长拉长，便于用容器时长确认「帧数 / 帧率」自洽（24 帧 @47.952
-	//    fps ≈ 0.5s，与源 12 帧 @23.976fps ≈ 0.5s 一致）。
-	const QString source_frames = path_in_dir(
-		test_work_dir(), QStringLiteral("video-2x-source-frames"));
-	QString decode_error;
-	QVERIFY2(decode_frames(source_frames, 12, &decode_error),
-			 qPrintable(decode_error));
-	const QString source_video
-		= path_in_dir(test_work_dir(), QStringLiteral("video-2x-source.mp4"));
-	(void)QFile::remove(source_video);
-	{
-		VideoEncoder encoder;
-		VideoEncoder::Options encode_options;
-		encode_options.m_encoding = VideoEncoding::H264;
-		encode_options.m_crf = 20;
-		encode_options.m_preset = QStringLiteral("veryfast");
-		encode_options.m_frame_rate_num = 1199;
-		encode_options.m_frame_rate_den = 50;
-		const VideoEncoder::Result encode_result = encoder.encode_png_sequence(
-			source_frames, source_video, encode_options);
-		QVERIFY2(encode_result.m_ok,
-				 qPrintable(encode_result.m_error.m_message));
-	}
+	// 1) 源视频：真实素材解码 12 帧 → 无音频 640x480 @23.976fps（≈0.5s）。
+	QString source_video;
+	QString source_error;
+	QVERIFY2(create_source_video(test_work_dir(), QStringLiteral("interp-2x"),
+								 &source_video, &source_error),
+			 qPrintable(source_error));
 	const MediaProbeResult source_probe = MediaProbe::probe(source_video);
 	QVERIFY2(source_probe.m_ok, qPrintable(source_probe.m_error.m_message));
 	QVERIFY(source_probe.m_info.m_has_video);
@@ -862,11 +990,12 @@ InterpolationTest::real_video_end_to_end_2x()
 	QCOMPARE(source_probe.m_info.m_video.m_frame_count,
 			 static_cast<qint64>(12));
 
-	// 2) 走完整视频管线：拆帧 → 超分 ×2 → 插帧 ×2 → 编码
+	// 2) 插帧模式（超分 / 插帧互斥）：拆帧 → 插帧 ×2 → 编码，跳过超分。
+	//    设置里虽然选了 2 倍超分模型，但插帧模式必须忽略它（契约互斥）。
 	const QString out_dir
-		= path_in_dir(test_work_dir(), QStringLiteral("video-2x-out"));
+		= path_in_dir(test_work_dir(), QStringLiteral("video-interp-2x-out"));
 	const QString temp_root
-		= path_in_dir(test_work_dir(), QStringLiteral("video-2x-temp"));
+		= path_in_dir(test_work_dir(), QStringLiteral("video-interp-2x-temp"));
 	reset_dir(out_dir);
 	reset_dir(temp_root);
 
@@ -877,6 +1006,8 @@ InterpolationTest::real_video_end_to_end_2x()
 	request.m_output_path = out_dir;
 	request.m_settings = video_settings(InterpolationMode::X2);
 	request.m_temp_directory = temp_root;
+	QCOMPARE(video_processing_mode(request.m_settings),
+			 VideoProcessingMode::INTERPOLATE);
 
 	ProcessService service;
 	const JobOutcome outcome = run_job(service, request, 300000);
@@ -887,17 +1018,17 @@ InterpolationTest::real_video_end_to_end_2x()
 	QVERIFY(QFileInfo::exists(outcome.m_output));
 	QVERIFY(QFileInfo(outcome.m_output).size() > 0);
 
-	// 3) 输出语义：
-	//    - 超分 ×2 → 1280x960
-	//    - 插帧 ×2 → 24 帧（12 ×2）
-	//    - 输出帧率 = 源帧率 ×2（1199/50 ×2 约分为 1199/25 ≈ 47.952）
+	// 3) 输出语义（插帧模式）：
+	//    - 分辨率保持 640x480（完全跳过超分，输出原分辨率）
+	//    - 帧数 24（12 ×2）
+	//    - 输出帧率 = 源帧率 ×2（1199/50 → 1199/25 ≈ 47.952）
 	//    - 容器时长不变（≈0.5s），证明帧率与帧数同时翻倍
 	const MediaProbeResult result_probe = MediaProbe::probe(outcome.m_output);
 	QVERIFY2(result_probe.m_ok, qPrintable(result_probe.m_error.m_message));
 	QVERIFY(result_probe.m_info.m_has_video);
 	QVERIFY(!result_probe.m_info.m_has_audio);
-	QCOMPARE(result_probe.m_info.m_video.m_width, 1280);
-	QCOMPARE(result_probe.m_info.m_video.m_height, 960);
+	QCOMPARE(result_probe.m_info.m_video.m_width, 640);
+	QCOMPARE(result_probe.m_info.m_video.m_height, 480);
 	QCOMPARE(result_probe.m_info.m_video.m_frame_count,
 			 static_cast<qint64>(24));
 	QVERIFY2(qAbs(result_probe.m_info.m_video.m_frame_rate - 47.952) < 0.1,
@@ -911,6 +1042,88 @@ InterpolationTest::real_video_end_to_end_2x()
 							.arg(result_probe.m_info.m_duration_seconds)));
 
 	// 4) 临时目录不泄漏：视频管线的 QTemporaryDir 应在任务结束后删除。
+	const QStringList leftovers = QDir(temp_root).entryList(
+		QStringList{ QStringLiteral("resr_video_*") }, QDir::Dirs);
+	QCOMPARE(leftovers.size(), 0);
+}
+
+void
+InterpolationTest::real_video_end_to_end_upscale_unchanged()
+{
+	// 超分端到端会启动真实 realesrgan：必须显式 RESR_TEST_ENGINE=1 才运行，
+	// 避免 ctest / CI 误启动引擎（并行开发纪律见
+	// docs/design/agent-verification-rules.md）。
+	if (!engine_tests_enabled())
+	{
+		QSKIP("未设置 RESR_TEST_ENGINE=1：真实超分引擎视频端到端用例默认跳过"
+			  "（显式运行时再设置并确保 Vulkan GPU 环境稳定）");
+	}
+	const QString skip_reason = upscale_pipeline_unavailable_reason();
+	if (!skip_reason.isEmpty())
+	{
+		QSKIP(qPrintable(skip_reason));
+	}
+	if (!VideoEncoder::is_encoder_available(VideoEncoding::H264))
+	{
+		QSKIP("当前 FFmpeg 构建缺少 libx264，跳过视频端到端用例");
+	}
+
+	// 1) 与插帧模式用例相同的无音频源视频（640x480 / 12 帧 / 23.976fps）。
+	QString source_video;
+	QString source_error;
+	QVERIFY2(create_source_video(test_work_dir(), QStringLiteral("upscale"),
+								 &source_video, &source_error),
+			 qPrintable(source_error));
+
+	// 2) 超分模式（插帧关闭）：拆帧 → 超分 ×2 → 编码，行为与改造前一致。
+	const QString out_dir
+		= path_in_dir(test_work_dir(), QStringLiteral("video-upscale-out"));
+	const QString temp_root
+		= path_in_dir(test_work_dir(), QStringLiteral("video-upscale-temp"));
+	reset_dir(out_dir);
+	reset_dir(temp_root);
+
+	ProcessRequest request;
+	request.m_kind = MediaKind::VIDEO;
+	request.m_mode = ProcessMode::SINGLE_FILE;
+	request.m_input_path = source_video;
+	request.m_output_path = out_dir;
+	request.m_settings = video_settings(InterpolationMode::OFF);
+	request.m_temp_directory = temp_root;
+	QCOMPARE(video_processing_mode(request.m_settings),
+			 VideoProcessingMode::UPSCALE);
+
+	ProcessService service;
+	const JobOutcome outcome = run_job(service, request, 300000);
+	QVERIFY2(outcome.m_finished, "视频任务超时未结束");
+	QVERIFY2(outcome.m_success, qPrintable(outcome.m_message));
+	QCOMPARE(outcome.m_last_progress, 100);
+	QVERIFY(!outcome.m_output.isEmpty());
+	QVERIFY(QFileInfo::exists(outcome.m_output));
+	QVERIFY(QFileInfo(outcome.m_output).size() > 0);
+
+	// 3) 输出语义（超分模式，与改造前一致）：
+	//    - 超分 ×2 → 1280x960
+	//    - 帧数仍为 12（不插帧）
+	//    - 帧率仍为源帧率 1199/50（不放大），时长不变
+	const MediaProbeResult result_probe = MediaProbe::probe(outcome.m_output);
+	QVERIFY2(result_probe.m_ok, qPrintable(result_probe.m_error.m_message));
+	QVERIFY(result_probe.m_info.m_has_video);
+	QVERIFY(!result_probe.m_info.m_has_audio);
+	QCOMPARE(result_probe.m_info.m_video.m_width, 1280);
+	QCOMPARE(result_probe.m_info.m_video.m_height, 960);
+	QCOMPARE(result_probe.m_info.m_video.m_frame_count,
+			 static_cast<qint64>(12));
+	QVERIFY2(qAbs(result_probe.m_info.m_video.m_frame_rate - 23.976) < 0.1,
+			 qPrintable(QStringLiteral("输出帧率异常：%1")
+							.arg(result_probe.m_info.m_video.m_frame_rate)));
+	QCOMPARE(result_probe.m_info.m_video.m_frame_rate_num, 1199);
+	QCOMPARE(result_probe.m_info.m_video.m_frame_rate_den, 50);
+	QVERIFY2(qAbs(result_probe.m_info.m_duration_seconds - 0.5) < 0.1,
+			 qPrintable(QStringLiteral("输出时长异常：%1s")
+							.arg(result_probe.m_info.m_duration_seconds)));
+
+	// 4) 临时目录不泄漏。
 	const QStringList leftovers = QDir(temp_root).entryList(
 		QStringList{ QStringLiteral("resr_video_*") }, QDir::Dirs);
 	QCOMPARE(leftovers.size(), 0);
