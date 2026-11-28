@@ -37,6 +37,11 @@ class AdvancedSettingsPanel : public CardWidget
 	void
 	apply_media_kind(MediaKind v_kind);
 
+	// 工作台入口：插帧处理页不使用超分链路的「图块大小 / TTA 模式」，
+	// 隐藏这两行（控件与 tr 字符串保留）；超分 / 图片页恢复显示。
+	void
+	set_interpolation_entry(bool v_interpolate);
+
 	// 展开 / 收起表单区（图片模式默认展开，补齐右栏并露出输出格式；
 	// 视频模式默认收起，三卡高度平衡）
 	void
@@ -86,6 +91,8 @@ class AdvancedSettingsPanel : public CardWidget
 	QLineEdit *m_thread_count_edit;
 	MediaKind m_media_kind;
 	bool m_expanded;
+	// 当前是否插帧处理入口（true 时隐藏图块大小 / TTA 两行）
+	bool m_interpolation_entry = false;
 };
 
 #endif // ADVANCEDSETTINGSPANEL_H

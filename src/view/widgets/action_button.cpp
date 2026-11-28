@@ -78,6 +78,17 @@ ActionButton::icon_name() const
 }
 
 void
+ActionButton::set_button_text(const QString &v_text)
+{
+	m_text = v_text;
+	// 图标按钮不显示文字（refresh_style 会清空 setText）；其余形态直接更新。
+	const bool is_icon
+		= (m_variant == Variant::ICON || m_variant == Variant::ICON_COMPACT
+		   || m_variant == Variant::PRIMARY_ICON);
+	setText(is_icon ? QString() : m_text);
+}
+
+void
 ActionButton::set_hover_tone(IconProvider::Tone v_tone)
 {
 	m_has_hover_tone = true;

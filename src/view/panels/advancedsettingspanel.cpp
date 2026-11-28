@@ -170,6 +170,20 @@ AdvancedSettingsPanel::apply_media_kind(MediaKind v_kind)
 }
 
 void
+AdvancedSettingsPanel::set_interpolation_entry(bool v_interpolate)
+{
+	if (m_interpolation_entry == v_interpolate)
+	{
+		return;
+	}
+	m_interpolation_entry = v_interpolate;
+	// 插帧管线不使用图块 / TTA（TTA 被强制关闭、图块参数不传给 RIFE）：
+	// 只隐藏这两行，控件与 tr 字符串保留，切回超分页 / 图片页恢复。
+	m_tile_row->setVisible(!v_interpolate);
+	m_tta_row->setVisible(!v_interpolate);
+}
+
+void
 AdvancedSettingsPanel::apply(const AdvancedSettings &v_settings)
 {
 	const QSignalBlocker output_blocker(m_output_format_combo);

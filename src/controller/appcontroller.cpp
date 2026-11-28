@@ -698,15 +698,16 @@ AppController::on_files_dropped(const QStringList &v_files)
 }
 
 void
-AppController::on_mode_changed(MediaKind v_kind)
+AppController::on_mode_changed(MediaKind v_kind, bool v_from_entry)
 {
 	if (!ensure_idle_for(tr("切换处理模式")))
 	{
 		return;
 	}
 	m_session.m_kind = v_kind;
-	LOG_INFO(QStringLiteral("Function mode changed to: %1")
-				 .arg(media_kind_token(v_kind)));
+	LOG_INFO(QStringLiteral("Function mode changed to: %1 (from_entry=%2)")
+				 .arg(media_kind_token(v_kind))
+				 .arg(v_from_entry ? "true" : "false"));
 
 	// 空闲时切换模式：已选输入若与新模式的语义不匹配，清空并明确提示，
 	// 避免用户点「开始」后才收到「输入文件中没有视频流」这类滞后错误。
@@ -722,6 +723,16 @@ AppController::on_mode_changed(MediaKind v_kind)
 				 && is_supported_input_file(m_session.m_input_path, v_kind));
 	if (!input_matches)
 	{
+		if (v_from_entry)
+		{
+			// 跨入口切换（超分处理 ⇄ 插帧处理）：保留用户已选输入，不弹窗
+			// 打断；只清掉上一任务的结果 / 进度。视图会给出内联提示并禁用
+			// 开始，用户重新选择输入后自动恢复。仅页内图片 / 视频切换
+			// （v_from_entry=false）才保留原有「清空 + 提示」行为。
+			reset_task_view_state();
+			update_control_state();
+			return;
+		}
 		reset_session();
 		m_view->clear_input_selection();
 		reset_task_view_state();
@@ -739,6 +750,8 @@ AppController::on_mode_changed(MediaKind v_kind)
 	{
 		m_view->set_progress_detail(0, m_session.m_input_file_count, 0);
 	}
+	// 模式变化可能改变「开始」可用性（入口来源切换时尤其明显），统一刷新。
+	update_control_state();
 }
 
 void
@@ -949,10 +962,10 @@ AppController::validate_start_request(const MediaSettings &v_settings,
 				bin_directory, v_settings.m_interpolation.m_model);
 		if (!interpolation_reason.isEmpty())
 		{
-			*v_error = tr("已选择「处理方式：插帧」（帧率 ×%1），"
+			*v_error = tr("当前为插帧处理（帧率 ×%1），"
 						  "但插帧不可用：%2。\n"
 						  "请安装 RIFE 插帧引擎，"
-						  "或把处理方式改为「超分」")
+						  "或切换到超分处理")
 						   .arg(interpolation_multiplier(
 							   v_settings.m_interpolation.m_mode))
 						   .arg(interpolation_reason);

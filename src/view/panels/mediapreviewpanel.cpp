@@ -16,6 +16,7 @@
 #include <QHBoxLayout>
 #include <QImageReader>
 #include <QLabel>
+#include <QMediaPlayer>
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QStackedWidget>
@@ -154,6 +155,40 @@ fit_pixmap(const QPixmap &v_pixmap, const QSize &v_target)
 						   Qt::SmoothTransformation);
 }
 
+// 帧率文案（元数据未就绪返回空串；整数不补小数位，避免「30.00 fps」）
+QString
+frame_rate_text(double v_frame_rate)
+{
+	if (v_frame_rate <= 0.0)
+	{
+		return QString();
+	}
+	const bool integral
+		= qFuzzyCompare(v_frame_rate, static_cast<double>(qRound(v_frame_rate)));
+	return QStringLiteral("%1 fps")
+		.arg(v_frame_rate, 0, 'f', integral ? 0 : 2);
+}
+
+// 时长文案（mm:ss；超过 1 小时 h:mm:ss），与播放器控制条风格一致
+QString
+duration_text(qint64 v_milliseconds)
+{
+	const qint64 total_seconds = qMax<qint64>(0, v_milliseconds) / 1000;
+	const qint64 hours = total_seconds / 3600;
+	const qint64 minutes = (total_seconds % 3600) / 60;
+	const qint64 seconds = total_seconds % 60;
+	if (hours > 0)
+	{
+		return QStringLiteral("%1:%2:%3")
+			.arg(hours)
+			.arg(minutes, 2, 10, QLatin1Char('0'))
+			.arg(seconds, 2, 10, QLatin1Char('0'));
+	}
+	return QStringLiteral("%1:%2")
+		.arg(minutes, 2, 10, QLatin1Char('0'))
+		.arg(seconds, 2, 10, QLatin1Char('0'));
+}
+
 } // namespace
 
 MediaPreviewPanel::MediaPreviewPanel(QWidget *v_parent)
@@ -254,6 +289,21 @@ MediaPreviewPanel::build_input_card()
 	connect(m_empty_select_btn, &QPushButton::clicked, this,
 			&MediaPreviewPanel::select_input_requested);
 
+	// 视频元数据（分辨率 / 帧率 / 时长）到达后刷新输入文件信息；插帧页尤其
+	// 需要看到原帧率。
+	connect(m_input_player, &MediaPlayerWidget::media_info_changed, this,
+			[this](const QSize &v_resolution, double v_frame_rate,
+				   qint64 v_duration_ms)
+			{
+				m_input_video_resolution = v_resolution;
+				m_input_video_frame_rate = v_frame_rate;
+				m_input_video_duration_ms = v_duration_ms;
+				if (m_input_display == InputDisplay::FILE)
+				{
+					update_file_info(m_input_path);
+				}
+			});
+
 	return m_input_card;
 }
 
@@ -336,6 +386,21 @@ MediaPreviewPanel::build_output_card()
 	connect(m_save_as_btn, &QPushButton::clicked, this,
 			&MediaPreviewPanel::save_as_requested);
 
+	// 输出预览开始播放时暂停并静音输入预览，避免双播放 / 双音轨；
+	// 输出停止 / 暂停后解除输入静音（不自动续播，尊重用户操作）。
+	connect(m_output_player->player(), &QMediaPlayer::playbackStateChanged, this,
+			[this](QMediaPlayer::PlaybackState v_state)
+			{
+				if (v_state == QMediaPlayer::PlayingState)
+				{
+					m_input_player->pause_and_mute();
+				}
+				else
+				{
+					m_input_player->set_muted(false);
+				}
+			});
+
 	return m_output_card;
 }
 
@@ -356,6 +421,15 @@ MediaPreviewPanel::set_input(const QString &v_path, int v_valid_file_count,
 	m_input_path = v_path;
 	m_input_valid_file_count = v_valid_file_count;
 	m_input_suffix_upper.clear();
+	// 单文件媒体类型按扩展名判定（与控制器 / 领域语义一致；GIF 在图片模式
+	// 由链路预转 PNG，这里也记为图片兼容）
+	m_input_is_image_file
+		= FileService::is_image_file(v_path)
+		  || FileService::file_extension(v_path) == QStringLiteral("gif");
+	m_input_is_video_file = FileService::is_video_file(v_path);
+	m_input_video_resolution = QSize();
+	m_input_video_frame_rate = 0.0;
+	m_input_video_duration_ms = 0;
 
 	const QFileInfo info(v_path);
 	if (v_is_directory || info.isDir())
@@ -420,6 +494,11 @@ MediaPreviewPanel::clear_input()
 	m_input_valid_file_count = 0;
 	m_input_suffix_upper.clear();
 	m_input_dir_size_text.clear();
+	m_input_is_image_file = false;
+	m_input_is_video_file = false;
+	m_input_video_resolution = QSize();
+	m_input_video_frame_rate = 0.0;
+	m_input_video_duration_ms = 0;
 	m_input_stack->setCurrentIndex(PAGE_EMPTY);
 	refresh_input_texts();
 }
@@ -522,6 +601,35 @@ MediaPreviewPanel::update_file_info(const QString &v_file_path)
 			m_input_file_info_label->setToolTip(v_file_path);
 			return;
 		}
+	}
+
+	// 视频：文件名 + 容器 / 体积 + 分辨率 / 帧率 / 时长（元数据就绪后由
+	// MediaPlayerWidget 再次回调本函数补全；插帧页需要看原帧率）。
+	if (K_VIDEO_PREVIEW_EXTENSIONS.contains(info.suffix().toLower()))
+	{
+		QStringList details;
+		details << suffix << size_str;
+		if (m_input_video_resolution.isValid())
+		{
+			details << QStringLiteral("%1 × %2")
+						   .arg(m_input_video_resolution.width())
+						   .arg(m_input_video_resolution.height());
+		}
+		const QString frame_rate
+			= frame_rate_text(m_input_video_frame_rate);
+		if (!frame_rate.isEmpty())
+		{
+			details << frame_rate;
+		}
+		if (m_input_video_duration_ms > 0)
+		{
+			details << duration_text(m_input_video_duration_ms);
+		}
+		m_input_file_info_label->setText(
+			QStringLiteral("%1\n%2")
+				.arg(info.fileName(), details.join(QStringLiteral(" · "))));
+		m_input_file_info_label->setToolTip(v_file_path);
+		return;
 	}
 
 	m_input_file_info_label->setText(
@@ -841,6 +949,86 @@ MediaPreviewPanel::set_media_kind(MediaKind v_kind)
 	refresh_empty_state_texts();
 }
 
+bool
+MediaPreviewPanel::has_input() const
+{
+	return m_input_display != InputDisplay::EMPTY;
+}
+
+bool
+MediaPreviewPanel::has_video_input() const
+{
+	return m_input_display == InputDisplay::FILE && m_input_is_video_file;
+}
+
+bool
+MediaPreviewPanel::has_image_input() const
+{
+	return m_input_display == InputDisplay::FILE && m_input_is_image_file;
+}
+
+int
+MediaPreviewPanel::input_count() const
+{
+	switch (m_input_display)
+	{
+		case InputDisplay::FILE:
+			return 1;
+		case InputDisplay::DIRECTORY:
+			return m_input_valid_file_count;
+		case InputDisplay::EMPTY:
+			break;
+	}
+	return 0;
+}
+
+QString
+MediaPreviewPanel::input_kind_token() const
+{
+	if (m_input_display == InputDisplay::EMPTY)
+	{
+		return QStringLiteral("none");
+	}
+	// 单文件按扩展名（与控制器 / 领域一致）；GIF 同时记为图片 / 视频，
+	// 到底算哪种以当前入口为准。目录输入的媒体类型由当前入口决定。
+	if (m_input_display == InputDisplay::FILE)
+	{
+		if (m_input_is_video_file && !m_input_is_image_file)
+		{
+			return QStringLiteral("video");
+		}
+		if (m_input_is_image_file && !m_input_is_video_file)
+		{
+			return QStringLiteral("image");
+		}
+	}
+	return media_kind_token(m_media_kind);
+}
+
+bool
+MediaPreviewPanel::classify_input_file(const QString &v_path, MediaKind *v_kind)
+{
+	// 与控制器 is_supported_input_file / FileService 扩展名表保持一致；
+	// 仅用于无人值守验收钩子预载输入前同步「控制器会话媒体类型」。
+	if (FileService::is_image_file(v_path))
+	{
+		if (v_kind != nullptr)
+		{
+			*v_kind = MediaKind::IMAGE;
+		}
+		return true;
+	}
+	if (FileService::is_video_file(v_path))
+	{
+		if (v_kind != nullptr)
+		{
+			*v_kind = MediaKind::VIDEO;
+		}
+		return true;
+	}
+	return false;
+}
+
 void
 MediaPreviewPanel::update_output_actions()
 {
@@ -914,11 +1102,14 @@ MediaPreviewPanel::refresh_empty_state_texts()
 										   : MediaPreviewPanel::tr("拖入图片"));
 		m_input_empty_hint->setText(
 			MediaPreviewPanel::tr("支持文件或直接拖放"));
-		m_empty_select_btn->setText(MediaPreviewPanel::tr("选择文件"));
+		// 视频模式（含插帧处理页强制视频）按钮明确说「选择视频」。
+		m_empty_select_btn->setText(video ? MediaPreviewPanel::tr("选择视频")
+										  : MediaPreviewPanel::tr("选择文件"));
 	}
 
 	m_output_empty_title->setText(MediaPreviewPanel::tr("处理后预览"));
-	m_output_empty_hint->setText(MediaPreviewPanel::tr("输出目录可选"));
+	m_output_empty_hint->setText(
+		MediaPreviewPanel::tr("可选；默认保存在输入文件旁"));
 }
 
 void

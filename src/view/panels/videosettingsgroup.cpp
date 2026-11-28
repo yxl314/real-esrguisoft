@@ -96,13 +96,17 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 		  VideoSettingsGroup::tr("切换到视频处理后可设置编码与质量"), this)),
 	  m_interpolation_hint(new HintLabel(QString(), this)),
 	  m_interpolation_install_hint(new HintLabel(QString(), this)),
+	  m_interpolation_install_btn(new ActionButton(
+		  ActionButton::Variant::SECONDARY,
+		  VideoSettingsGroup::tr("前往设置页"), QStringLiteral("settings"),
+		  this)),
 	  m_controls_visible(false)
 {
 	setProperty("panelName", QStringLiteral("videoSettings"));
 	set_padding(K_CARD_PADDING);
 	body_layout()->setSpacing(8);
 
-	m_refresh_btn->setToolTip(VideoSettingsGroup::tr("恢复视频默认设置"));
+	m_refresh_btn->setToolTip(VideoSettingsGroup::tr("恢复本卡默认"));
 	add_header_action(m_refresh_btn);
 	// 只恢复本组的处理方式 / 编码格式 / 编码质量 / 插帧倍数，不再触发全局
 	// 会话重置（F5 才是全局重置）
@@ -119,10 +123,17 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 		VideoSettingsGroup::tr("处理方式"), m_processing_mode_combo, this);
 	body_layout()->addWidget(m_processing_mode_row);
 
-	// RIFE 插帧引擎缺失提示（说明「插帧」选项为何不可选；视频模式常驻）
+	// RIFE 插帧引擎缺失提示（一句结论 + 短原因 + 前往设置页按钮；仅在
+	// 插帧处理入口展示，不展示长绝对路径墙）
 	m_interpolation_install_hint->setWordWrap(true);
 	m_interpolation_install_hint->hide();
 	body_layout()->addWidget(m_interpolation_install_hint);
+	m_interpolation_install_btn->setText(
+		VideoSettingsGroup::tr("前往设置页"));
+	m_interpolation_install_btn->hide();
+	body_layout()->addWidget(m_interpolation_install_btn);
+	connect(m_interpolation_install_btn, &QPushButton::clicked, this,
+			&VideoSettingsGroup::navigate_settings_requested);
 
 	// —— 编码格式 ——
 	rebuild_encoding_items(VideoEncoding::H264);
@@ -145,7 +156,7 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 	m_interpolation_combo->setObjectName(QStringLiteral("interpolationCombo"));
 	m_interpolation_combo->setFixedWidth(K_INTERPOLATION_WIDTH);
 	m_interpolation_combo->setFixedHeight(K_CONTROL_HEIGHT);
-	m_interpolation_row = new LabeledWidget(VideoSettingsGroup::tr("插帧设置"),
+	m_interpolation_row = new LabeledWidget(VideoSettingsGroup::tr("帧率倍数"),
 											m_interpolation_combo, this);
 	body_layout()->addWidget(m_interpolation_row);
 
@@ -359,32 +370,69 @@ VideoSettingsGroup::refresh_processing_mode_visibility()
 	const bool interpolate
 		= m_controls_visible
 		  && processing_mode() == VideoProcessingMode::INTERPOLATE;
-	m_interpolation_row->setVisible(interpolate);
-	m_interpolation_combo->setEnabled(interpolate && m_interpolation_available);
+	// RIFE 不可用时插帧页优先展示安装 / 路径指引：不再展示一组全禁用控件，
+	// 三条插帧行与输出语义提示整体隐藏（编码行仍可用，任务开始前控制器也
+	// 会前置校验并给出明确错误）。
+	const bool interpolation_controls = interpolate && m_interpolation_available;
+	m_interpolation_row->setVisible(interpolation_controls);
+	m_interpolation_combo->setEnabled(interpolation_controls);
 	// 插帧模型仅在插帧模式展示；模型级不可用只禁用对应条目（见 rebuild）。
-	m_interpolation_model_row->setVisible(interpolate);
-	m_interpolation_model_combo->setEnabled(interpolate
-											&& m_interpolation_available);
+	m_interpolation_model_row->setVisible(interpolation_controls);
+	m_interpolation_model_combo->setEnabled(interpolation_controls);
 	// 转场阈值（场景切换检测）仅在插帧模式展示；图片 / 超分模式隐藏。
-	m_scene_threshold_row->setVisible(interpolate);
-	m_scene_threshold_spin->setEnabled(interpolate
-									   && m_interpolation_available);
+	m_scene_threshold_row->setVisible(interpolation_controls);
+	m_scene_threshold_spin->setEnabled(interpolation_controls);
 
-	// 「插帧」选项不可用的原因（视频模式常驻；图片模式由整卡隐藏说明）
-	m_interpolation_install_hint->setVisible(m_controls_visible
-											 && !m_interpolation_available);
-	if (!m_interpolation_available)
+	// RIFE 不可用：一句结论 + 短原因 + 「前往设置页」按钮（仅插帧入口；
+	// 超分页不涉及插帧，不展示避免噪音）。完整原因（含路径）只放 tooltip。
+	const bool show_install_hint = interpolate && !m_interpolation_available;
+	m_interpolation_install_hint->setVisible(show_install_hint);
+	m_interpolation_install_btn->setVisible(show_install_hint);
+	if (show_install_hint)
 	{
-		m_interpolation_install_hint->setText(
-			m_interpolation_reason.isEmpty()
-				? VideoSettingsGroup::tr(
-					  "未检测到 RIFE 插帧引擎，插帧模式不可用。")
-				: VideoSettingsGroup::tr("插帧模式不可用：%1")
-					  .arg(m_interpolation_reason));
+		const QString short_reason = interpolation_short_reason();
+		QString text
+			= short_reason.isEmpty()
+				  ? VideoSettingsGroup::tr(
+						"未检测到 RIFE 插帧引擎，插帧模式不可用。")
+				  : VideoSettingsGroup::tr("插帧模式不可用：%1")
+						.arg(short_reason);
+		text += QStringLiteral("\n")
+				+ VideoSettingsGroup::tr(
+					"请安装 RIFE 引擎（bin/rife）或前往设置页检查引擎路径。");
+		m_interpolation_install_hint->setText(text);
+		m_interpolation_install_hint->setToolTip(m_interpolation_reason);
 		m_interpolation_install_hint->set_error(true);
 	}
 
 	refresh_interpolation_hint();
+}
+
+QString
+VideoSettingsGroup::interpolation_short_reason() const
+{
+	if (m_interpolation_reason.isEmpty())
+	{
+		return QString();
+	}
+	// EngineCatalog 的原因形如「RIFE 模型目录缺失（RIFE v4.6（通用））：C:\…」。
+	// 界面只保留结论，路径等细节留在 tooltip，避免整段红色路径墙。
+	QString text = m_interpolation_reason.section(QLatin1Char('\n'), 0, 0)
+					   .trimmed();
+	int cut = text.indexOf(QStringLiteral("："));
+	if (cut < 0)
+	{
+		cut = text.indexOf(QStringLiteral(": "));
+	}
+	if (cut > 0)
+	{
+		text = text.left(cut);
+	}
+	if (text.size() > 60)
+	{
+		text = text.left(57) + QStringLiteral("…");
+	}
+	return text;
 }
 
 void
@@ -394,34 +442,53 @@ VideoSettingsGroup::refresh_interpolation_hint()
 	{
 		return;
 	}
-	// 图片模式 / 超分模式：插帧行整体隐藏，提示也不显示（由图片模式提示说明）
+	// 图片 / 超分模式：插帧行整体隐藏，提示也不显示（由图片模式提示说明）；
+	// RIFE 不可用时由安装指引替代输出语义提示。
 	const bool interpolate
 		= m_controls_visible
 		  && processing_mode() == VideoProcessingMode::INTERPOLATE;
-	m_interpolation_hint->setVisible(interpolate);
-	if (!interpolate)
+	const bool visible = interpolate && m_interpolation_available;
+	m_interpolation_hint->setVisible(visible);
+	if (!visible)
 	{
+		m_interpolation_hint->clear();
 		return;
 	}
 	const int multiplier = interpolation_multiplier(interpolation());
+	// 卡片提示收敛为「参数语义 + 转场语义」两行；推荐区间写在 hint 内，
+	// 完整说明（含旧模型限制 / 两步处理指引）保留为 tooltip。
 	m_interpolation_hint->setText(
-		VideoSettingsGroup::tr(
-			"输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。\n"
-			"转场阈值 > 0 时，场景切换处不生成插值帧（用前一原始帧替代），"
-			"帧数 / 帧率 / 时长不变。")
+		VideoSettingsGroup::tr("输出帧率 = 原帧率 ×%1，分辨率不变。")
 			.arg(multiplier)
-		// 插帧处理页的两步处理提示：本页不提供超分，需要更高分辨率时先
-		// 超分再插帧（不提供一键叠加，保持「一次任务只做一种」的领域契约）。
 		+ QStringLiteral("\n")
 		+ VideoSettingsGroup::tr(
-			"插帧模式不做超分；如需更高分辨率，请先使用超分处理，再处理插帧。"));
+			"0 = 关闭，推荐 0.20～0.35；场景切换处保持前一帧，不生成插值帧。"));
 	if (!interpolation_x4_supported())
 	{
-		m_interpolation_hint->setText(
-			m_interpolation_hint->text() + QStringLiteral("\n")
-			+ VideoSettingsGroup::tr(
-				"当前插帧模型不支持自定义输出帧数，仅支持帧率 ×2。"));
-	}	m_interpolation_hint->set_error(false);
+		m_interpolation_hint->setText(m_interpolation_hint->text()
+									  + QStringLiteral("\n")
+									  + VideoSettingsGroup::tr(
+										  "当前模型仅支持 ×2。"));
+	}
+	// tooltip 保留完整说明（旧长文案同时作为翻译源保留，不删除 tr 字符串）。
+	QString detail
+		= VideoSettingsGroup::tr(
+			  "输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。\n"
+			  "转场阈值 > 0 时，场景切换处不生成插值帧（用前一原始帧替代），"
+			  "帧数 / 帧率 / 时长不变。")
+			  .arg(multiplier);
+	if (!interpolation_x4_supported())
+	{
+		detail += QStringLiteral("\n")
+				  + VideoSettingsGroup::tr(
+					  "当前插帧模型不支持自定义输出帧数，仅支持帧率 ×2。");
+	}
+	detail += QStringLiteral("\n")
+			  + VideoSettingsGroup::tr(
+				  "插帧模式不做超分；如需更高分辨率，请先使用超分处理，"
+				  "再处理插帧。");
+	m_interpolation_hint->setToolTip(detail);
+	m_interpolation_hint->set_error(false);
 }
 
 void
@@ -665,12 +732,14 @@ VideoSettingsGroup::retranslate_ui()
 	m_processing_mode_row->set_label(VideoSettingsGroup::tr("处理方式"));
 	m_encoding_row->set_label(VideoSettingsGroup::tr("编码格式"));
 	m_quality_row->set_label(VideoSettingsGroup::tr("编码质量"));
-	m_interpolation_row->set_label(VideoSettingsGroup::tr("插帧设置"));
+	m_interpolation_row->set_label(VideoSettingsGroup::tr("帧率倍数"));
 	m_interpolation_model_row->set_label(VideoSettingsGroup::tr("插帧模型"));
 	m_scene_threshold_row->set_label(VideoSettingsGroup::tr("转场阈值"));
 	m_image_mode_hint->setText(
 		VideoSettingsGroup::tr("切换到视频处理后可设置编码与质量"));
-	m_refresh_btn->setToolTip(VideoSettingsGroup::tr("恢复视频默认设置"));
+	m_refresh_btn->setToolTip(VideoSettingsGroup::tr("恢复本卡默认"));
+	m_interpolation_install_btn->setText(
+		VideoSettingsGroup::tr("前往设置页"));
 
 	// 先记住当前选择，再重建条目文本，最后按 data 恢复
 	const VideoProcessingMode processing_mode_value = processing_mode();

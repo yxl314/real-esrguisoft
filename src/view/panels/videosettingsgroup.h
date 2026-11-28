@@ -20,8 +20,9 @@
 // 领域 video_processing_mode() 契约不变。旧模型（anime / HD / UHD）只支持
 // ×2 的限制（interpolation_model_max_multiplier）在插帧页继续生效。
 //
-// 图片模式下整卡隐藏（卡片外壳保留）。RIFE 插帧引擎缺失时插帧行禁用并给出
-// 安装提示（插帧页仍保持插帧语义，开始处理时由控制器前置校验报明确错误）。
+// 图片模式下整卡隐藏（卡片外壳保留）。RIFE 插帧引擎缺失时插帧行整体隐藏
+// （不再展示一组全禁用控件），改为一句结论 + 短原因 + 「前往设置页」按钮；
+// 插帧页仍保持插帧语义，开始处理时由控制器前置校验报明确错误。
 // i18n：文案走 tr()；组合框条目用 userData 承载枚举（不按显示文本反解），
 // retranslate_ui() 重建条目文本并保留当前选择。
 // ============================================================================
@@ -92,6 +93,9 @@ class VideoSettingsGroup : public CardWidget
 	// 处理方式切换（基本设置卡据此隐藏 / 恢复模型与放大倍数）
 	void
 	processing_mode_changed(VideoProcessingMode v_mode);
+	// RIFE 插帧引擎不可用时的「前往设置页」动作（主窗口切到设置页）。
+	void
+	navigate_settings_requested();
 
   public slots:
 	void
@@ -126,6 +130,10 @@ class VideoSettingsGroup : public CardWidget
 	// 模型不可用原因（空 = 可用 / 未下发）：来自控制器下发的模型可用性列表。
 	QString
 	interpolation_model_unavailable_reason(InterpolationModel v_model) const;
+	// RIFE 不可用原因的「短结论」：去掉 EngineCatalog 原因里的长绝对路径，
+	// 只保留可读的结论（完整原因留在 tooltip，避免界面上出现路径墙）。
+	QString
+	interpolation_short_reason() const;
 	// 处理方式 / 图片模式 / 引擎可用性共同决定各行的可见与可用状态
 	void
 	refresh_processing_mode_visibility();
@@ -152,6 +160,8 @@ class VideoSettingsGroup : public CardWidget
 	HintLabel *m_image_mode_hint;
 	HintLabel *m_interpolation_hint;
 	HintLabel *m_interpolation_install_hint;
+	// RIFE 不可用时「前往设置页检查引擎路径」的可行动按钮
+	ActionButton *m_interpolation_install_btn;
 	// 入口决定的处理方式（默认超分处理页）；processing_mode() 的唯一来源
 	VideoProcessingMode m_entry_mode = VideoProcessingMode::UPSCALE;
 	bool m_controls_visible;

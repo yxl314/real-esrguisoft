@@ -1,6 +1,7 @@
 # UI 打磨规格（基于 ui-critic 报告）
 
-状态：待实现（task-12）。只读批评已完成，本文档是实现契约。实现后由 lead 做截图/回归/打包验收。
+状态：**已实现（task-12，分支 `feat/ui-polish`）**。本文档是规格契约；实现说明 /
+验收钩子 / 偏差记录见文末「§5 实现说明」。lead 需做截图 / 回归 / 打包验收。
 
 ## 1. 目标
 
@@ -97,3 +98,148 @@
 - 不删除 tr 字符串（`test_i18n` 与旧脚本依赖）；隐藏控件而不是删。
 - 只能构建 + ctest；禁止启动软件本体/GUI/截图/真实引擎；完成后 rebase master、中文提交、
   报告改动/证据/偏差/lead 需截图验收点。
+
+## 5. 实现说明（task-12，分支 `feat/ui-polish`）
+
+实现日期：2026-11-28。未改 domain / model / infrastructure / CMakeLists / `resources/i18n/**`，
+未新增源文件；`tests/test_i18n.cpp` 未改（旧 tr 源字符串全部保留，翻译源校验无需调整）。
+
+### 5.1 改动文件
+
+- `src/view/mainwindow.{h,cpp}`：入口收敛（媒体类型以已选输入为准 / 隐藏基本设置卡 /
+  高级参数按入口渲染）、跨入口兼容状态与内联提示、开始按钮禁用、页头副标题、
+  删除右上模式提示、`RESR_UI_INPUT` / `RESR_UI_SWITCH_TO` 钩子、dump
+  `input_count` / `input_kind`、busy 侧栏锁定、Ctrl+Enter 兼容拦截；
+- `src/view/mainviewinterface.h`：`mode_changed(MediaKind, bool v_from_entry)` 增加
+  入口来源标记（规格 §P0-3 授权的最小控制器契约改动）；
+- `src/controller/appcontroller.{h,cpp}`：`on_mode_changed` 接收来源标记（入口切换
+  不清空输入 / 不弹窗，页内主动切媒体类型仍保留原「清空 + 提示」行为）；
+  插帧不可用报错文案去掉已不存在的「处理方式」引用（改为「当前为插帧处理」）；
+- `src/view/widgets/action_button.{h,cpp}`：`set_button_text()`（运行中更新按钮文字）；
+- `src/view/widgets/sidebar_nav.{h,cpp}`：`set_locked_item_ids()`（busy 禁用视觉 +
+  「处理中不可切换」tooltip，只锁两个处理入口，设置 / 关于仍可进入）；
+- `src/view/panels/progresspanel.{h,cpp}`：主操作改 `PRIMARY` 图标 + 文字
+  （开始处理 / 暂停处理 / 继续处理），停止按钮仅 `ControlState::m_busy` 时可见；
+  API / 信号 / 快捷键不变；
+- `src/view/panels/basicsettingspanel.*`：未改（整卡由主窗口按入口隐藏）；
+- `src/view/panels/advancedsettingspanel.{h,cpp}`：`set_interpolation_entry()` 隐藏
+  图块大小 / TTA 两行（控件与 tr 字符串保留，超分 / 图片页恢复）；
+- `src/view/panels/videosettingsgroup.{h,cpp}`：「帧率倍数」行标签、插帧提示瘦身为
+  两行（0 = 关闭 + 推荐区间）、旧模型提示缩短为「当前模型仅支持 ×2。」、刷新按钮
+  tooltip「恢复本卡默认」、RIFE 不可用错误态（短结论 + 短原因 + 「前往设置页」按钮，
+  完整原因只放 tooltip；不可用时隐藏插帧三行与输出语义提示）、旧长文案保留为
+  hint tooltip（同时保住翻译源字符串）；
+- `src/view/panels/mediapreviewpanel.{h,cpp}`：视频模式按钮「选择视频」、输出空态
+  「可选；默认保存在输入文件旁」、输入媒体类型查询（供兼容判断 / dump）、
+  视频信息（分辨率 / 帧率 / 时长）、输出播放时暂停并静音输入播放器；
+- `src/view/panels/mediaplayerwidget.{h,cpp}`：`pause_and_mute()` / `set_muted()` /
+  `media_info_changed`（QMediaPlayer 元数据）。
+
+### 5.2 P0 落点
+
+- **P0-1**：`apply_workbench_entry()` 在插帧入口 `m_basic->setVisible(false)`、
+  `m_advanced->set_interpolation_entry(true)`；超分 / 图片页恢复。高级参数卡本身仍可
+  展开，展开后只剩 输出格式 / GPU 设备 / 线程数。
+- **P0-2**：`ProgressPanel` 主按钮 `Variant::PRIMARY`，文案随 `PrimaryAction`
+  切换；停止按钮 `setVisible(v_state.m_busy)`。`ProgressPanel` 公开 API / 信号 /
+  Ctrl+Enter / Ctrl+Shift+X / tooltip 均未变。
+- **P0-3**：`mode_changed` 增加 `v_from_entry`。视图在入口切换时把超分页媒体类型
+  收敛为「与已选输入兼容」（视频输入 → 视频处理）；插帧页保留图片输入时不弹窗、
+  不清空，`update_entry_input_compatibility()` 置位后内联提示
+  「插帧处理只支持视频，请重新选择视频」并禁用开始（按钮 + Ctrl+Enter），
+  切回超分页或重新选择视频后自动恢复。仅用户在页内主动切换图片 / 视频
+  （`v_from_entry=false`）保留原「清空 + 提示」逻辑。控制器只加来源标记，不改
+  其它控制流。
+- **P0-4**：RIFE 不可用时插帧页不再渲染全禁用控件：隐藏 帧率倍数 / 插帧模型 /
+  转场阈值三行与输出语义提示，显示「插帧模式不可用：<短原因>」+「请安装 RIFE
+  引擎（bin/rife）或前往设置页检查引擎路径。」+「前往设置页」按钮；完整原因
+  （含绝对路径）只在 tooltip。超分页不涉及插帧，不再展示该提示（降噪）。
+
+### 5.3 P1 落点
+
+- 页头副标题：插帧「提升帧率 · 保持原分辨率 · 保留原音轨」；超分图片
+  「图片超分 · 保持原始构图」（去掉「输出原格式」），视频不变。
+- 删除右上「选择或拖入…即可开始」；批量语义由输入空态文案表达。
+- 插帧卡提示（默认 v4.6，两行）：`输出帧率 = 原帧率 ×%1，分辨率不变。` +
+  `0 = 关闭，推荐 0.20～0.35；场景切换处保持前一帧，不生成插值帧。`；
+  旧模型额外一行「当前模型仅支持 ×2。」。
+- 「插帧设置」→「帧率倍数」；插帧页输入按钮「选择视频」；输出空态
+  「可选；默认保存在输入文件旁」；视频设置卡刷新 tooltip「恢复本卡默认」；
+  appcontroller 插帧不可用报错去掉「处理方式」。
+- 输出预览开始播放 → 输入预览暂停 + 静音；输出停止 / 暂停后输入解除静音。
+- busy 时侧栏两个处理入口置灰 + 悬停「处理中不可切换」（设置 / 关于不受影响）。
+- 输入卡视频信息：容器 / 体积 · 分辨率 · 帧率 · 时长（元数据就绪后异步补全；
+  插帧页可直接看到原帧率）。图片维持原分辨率显示。
+
+### 5.4 验收钩子（新增，仅调试）
+
+- `RESR_UI_INPUT=<文件路径>`：启动初始化完成后预载输入。走真实 `files_dropped`
+  通道（控制器会话 / 开始按钮状态与手工拖入一致）；拖入前按扩展名同步控制器
+  会话媒体类型，避免双入口强制类型只在视图层导致误弹框。仅接受可识别的单文件，
+  目录 / 未知扩展名会被静默跳过（避免验收自动化被模态提示阻塞）。
+- `RESR_UI_SWITCH_TO=upscale|interpolate`：预载输入后再切一次入口。
+- dump 新增 `input_count=N`（单文件 1 / 目录可处理数 / 空 0）与
+  `input_kind=image|video|none`（非翻译 token）；既有键
+  （`nav` / `kind` / `processing_mode` / ...）顺序与语义不变。
+
+组合路径（lead 截图 / dump 验收）：
+
+```
+# 1) 插帧页选视频 → 切超分：输入保留、不弹窗、超分页自动视频模式
+set RESR_UI_NAV=interpolate
+set RESR_UI_INPUT=C:\...\sample.mp4
+set RESR_UI_SWITCH_TO=upscale
+set RESR_UI_SHOT=...\shot-combo1.png
+set RESR_UI_DUMP_SETTINGS=...\dump-combo1.txt
+# 期望：nav=upscale、kind=video、input_count=1、input_kind=video；截图无模态框
+
+# 2) 图片输入 → 切插帧：输入保留 + 内联提示 + 开始禁用（不弹窗）
+set RESR_UI_NAV=upscale
+set RESR_UI_INPUT=C:\...\sample.png
+set RESR_UI_SWITCH_TO=interpolate
+set RESR_UI_SHOT=...\shot-combo2.png
+set RESR_UI_DUMP_SETTINGS=...\dump-combo2.txt
+# 期望：nav=interpolate、input_count=1、input_kind=image；开始按钮禁用、
+#       模式行右侧出现内联提示；截图无模态框
+```
+
+### 5.5 偏差 / 说明
+
+- `mode_changed` 增加 `bool v_from_entry` 是规格 §P0-3「若必须给 mode_changed
+  增加来源标记」授权的改动；控制器仅新增该分支（入口切换不清空输入、不弹窗），
+  其余控制流未动。
+- 「输出原格式」从图片超分副标题删除（规格 P1-1 明确要求）；超分视频副标题不变。
+- 插帧卡提示第二行在规格「0 = 关闭；场景切换处保持前一帧…」基础上补「推荐
+  0.20～0.35」（规格同段要求 hint 内给推荐区间）；旧两行长文案 +
+  「如需更高分辨率…」两步提示保留为 hint tooltip（不删除 tr 字符串）。
+- 旧模型限制提示为第 3 行短句（规格要求缩短而非删除；默认 v4.6 下仍为 2 行）。
+- busy 侧栏只锁定「超分处理 / 插帧处理」；设置 / 关于仍可进入（与既有「处理中可
+  查看设置、页头任务 chip 可回工作台」语义一致）。
+- 被删除 / 改写的可见提示（右上模式提示、输出目录可选、恢复视频默认设置、
+  页头旧副标题、控制器旧报错）按规格要求替换；`resources/i18n/**` 未动，lead
+  合并后统一 lupdate / lrelease 即可（旧条目会变为 obsolete，可清理）。
+- 受纪律限制（只能构建 + ctest），本分支未启动 GUI / 真实引擎：钩子组合与截图
+  验收点需 lead 按 §5.4 跑一次确认。
+
+### 5.6 构建与测试证据
+
+- 配置：`cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release
+  -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64 -DRESR_BUILD_TESTS=ON`；
+- `cmake --build build-win -j 8`：0 error，改动文件重编译 0 warning；
+- `ctest --test-dir build-win --output-on-failure`：**8/8 通过**。
+
+### 5.7 lead 截图验收清单
+
+1. 中文 / 英文：超分处理页空闲（开始处理按钮为「图标 + 文字」、停止按钮不显示）；
+2. 中文 / 英文：插帧处理页（右栏首卡 = 视频设置；展开高级参数只剩 输出格式 /
+   GPU / 线程数；插帧卡提示两行；输入按钮「选择视频」；
+   输入视频后显示分辨率 / 帧率 / 时长）；
+3. 插帧处理 + RIFE 缺失（临时改名 `bin/rife`）：错误态为短文案 + 原因 +
+   「前往设置页」按钮，无绝对路径墙；恢复后正常；
+4. 组合 1 截图 + dump（§5.4）：无模态框、nav=upscale、kind=video、
+   input_count=1、input_kind=video；
+5. 组合 2 截图 + dump：无模态框、输入保留、内联提示可见、开始按钮禁用；
+6. 处理中（`RESR_UI_DEMO_STATE=running`）侧栏两个处理入口置灰，
+   悬停 tooltip「处理中不可切换」；
+7. 输出预览有视频时播放 → 输入预览暂停且静音（无双音轨）。
+

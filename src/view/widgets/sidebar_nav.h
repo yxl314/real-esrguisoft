@@ -18,6 +18,7 @@
 #include <QPixmap>
 #include <QRect>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QWidget>
 
@@ -63,6 +64,11 @@ class SidebarNav : public QWidget
 	// 底部主题按钮显示的状态：0=跟随系统 1=浅色 2=深色
 	void
 	set_theme_mode(int v_mode);
+
+	// 锁定指定导航项（busy 处理中禁用处理入口切换）：锁定项绘制为三级
+	// 文字色（禁用视觉），悬停显示 tooltip；设置 / 关于等未锁定项不受影响。
+	void
+	set_locked_item_ids(const QStringList &v_ids, const QString &v_tooltip);
 
 	QSize
 	sizeHint() const override;
@@ -125,6 +131,9 @@ class SidebarNav : public QWidget
 	QString m_current_id;
 	QString m_brand_title = QStringLiteral("RealESRGAN");
 	QString m_brand_subtitle;
+	// busy 时锁定的导航项（禁用视觉 + tooltip，如「处理中不可切换」）
+	QStringList m_locked_item_ids;
+	QString m_lock_tooltip;
 	bool m_collapsed = false;
 	int m_theme_mode = 0;
 	int m_hovered_row = -1;

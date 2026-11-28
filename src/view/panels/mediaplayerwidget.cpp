@@ -6,6 +6,7 @@
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMediaMetaData>
 #include <QMediaPlayer>
 #include <QSlider>
 #include <QUrl>
@@ -84,6 +85,11 @@ MediaPlayerWidget::MediaPlayerWidget(const QString &v_video_widget_object_name,
 			&MediaPlayerWidget::on_position_changed);
 	connect(m_player, &QMediaPlayer::durationChanged, this,
 			&MediaPlayerWidget::on_duration_changed);
+	connect(m_player, &QMediaPlayer::metaDataChanged, this,
+			&MediaPlayerWidget::emit_media_info);
+	// 部分容器先给时长、后给分辨率 / 帧率：时长变化也重发一次快照。
+	connect(m_player, &QMediaPlayer::durationChanged, this,
+			[this](qint64) { emit_media_info(); });
 	connect(m_player, &QMediaPlayer::playbackStateChanged, this,
 			[this]() { update_play_pause_button(); });
 	connect(m_slider, &QSlider::sliderMoved, this,
@@ -113,11 +119,48 @@ void
 MediaPlayerWidget::stop_and_hide()
 {
 	m_player->stop();
+	m_audio_output->setMuted(false);
 	m_video_widget->hide();
 	m_controls->hide();
 	m_slider->setRange(0, 0);
 	m_slider->setValue(0);
 	m_time_label->setText(QStringLiteral("00:00 / 00:00"));
+}
+
+void
+MediaPlayerWidget::pause_and_mute()
+{
+	m_player->pause();
+	m_audio_output->setMuted(true);
+	update_play_pause_button();
+}
+
+void
+MediaPlayerWidget::set_muted(bool v_muted)
+{
+	m_audio_output->setMuted(v_muted);
+}
+
+void
+MediaPlayerWidget::emit_media_info()
+{
+	// 元数据可能分多次到达（先时长、后分辨率 / 帧率），每次到达都重发快照；
+	// 未就绪字段为空 / 0，由消费方按可用字段渲染。
+	const QMediaMetaData metadata = m_player->metaData();
+	QSize resolution
+		= metadata.value(QMediaMetaData::Resolution).toSize();
+	const double frame_rate
+		= metadata.value(QMediaMetaData::VideoFrameRate).toDouble();
+	qint64 duration = metadata.value(QMediaMetaData::Duration).toLongLong();
+	if (duration <= 0)
+	{
+		duration = m_player->duration();
+	}
+	if (resolution.isEmpty() && frame_rate <= 0.0 && duration <= 0)
+	{
+		return;
+	}
+	emit media_info_changed(resolution, frame_rate, duration);
 }
 
 void

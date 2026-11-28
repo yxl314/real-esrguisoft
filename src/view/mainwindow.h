@@ -163,6 +163,16 @@ class MainWindow : public IMainView
 	// 视频处理方式（超分 / 插帧）切换：联动基本设置卡隐藏 / 恢复模型与倍数
 	void
 	on_processing_mode_changed(VideoProcessingMode v_mode);
+	// 按当前输入与入口刷新「跨入口输入兼容」状态：插帧页保留图片输入时给出
+	// 内联提示并禁用开始（不弹窗、不清空）；兼容时恢复。返回 true 表示状态变化。
+	bool
+	update_entry_input_compatibility();
+	// 用最近一次 ControlState 重刷进度卡按钮（叠加「跨入口输入不兼容」禁用）。
+	void
+	refresh_entry_control_state();
+	// busy（处理中）时锁定侧栏处理入口的视觉与 tooltip。
+	void
+	update_sidebar_lock();
 	void
 	on_theme_changed();
 	void
@@ -252,6 +262,11 @@ class MainWindow : public IMainView
 	// 当前工作台入口："upscale" / "interpolate"；设置 / 关于页不改变入口。
 	// 侧栏选中项可与入口不同（如在设置页时侧栏高亮设置，入口保持上一次值）。
 	QString m_current_nav = QStringLiteral("upscale");
+	// 正在做「入口切换驱动的媒体类型收敛」：on_mode_changed_internal 据此
+	// 给控制器的 mode_changed 带上 from_entry=true（保留输入、不清空）。
+	bool m_entry_switch_in_progress = false;
+	// 插帧处理页保留了图片输入（跨入口切换不清空）：内联提示 + 禁用开始。
+	bool m_entry_input_incompatible = false;
 	// 窄窗口自动折叠侧栏（用户手动展开后仍以其操作为准）：
 	// 1000px 最小宽度下若保持 192px 侧栏，右栏表单会被窗口边缘裁切。
 	bool m_auto_collapsed_sidebar = false;

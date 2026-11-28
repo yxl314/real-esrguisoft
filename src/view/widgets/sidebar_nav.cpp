@@ -172,6 +172,19 @@ SidebarNav::set_theme_mode(int v_mode)
 	update();
 }
 
+void
+SidebarNav::set_locked_item_ids(const QStringList &v_ids,
+								const QString &v_tooltip)
+{
+	if (m_locked_item_ids == v_ids && m_lock_tooltip == v_tooltip)
+	{
+		return;
+	}
+	m_locked_item_ids = v_ids;
+	m_lock_tooltip = v_tooltip;
+	update();
+}
+
 QSize
 SidebarNav::sizeHint() const
 {
@@ -366,7 +379,9 @@ SidebarNav::paintEvent(QPaintEvent *v_event)
 		}
 
 		const bool selected = (row.m_id == m_current_id);
-		const bool hovered = (i == m_hovered_row);
+		const bool locked = m_locked_item_ids.contains(row.m_id);
+		// 锁定项（busy 处理中）不响应悬停高亮，hover 只用于显示禁用 tooltip。
+		const bool hovered = (i == m_hovered_row) && !locked;
 
 		if (selected || hovered)
 		{
@@ -378,9 +393,13 @@ SidebarNav::paintEvent(QPaintEvent *v_event)
 											: tokens.m_bg_subtle);
 		}
 
-		const QPixmap icon = IconProvider::pixmap(
-			row.m_icon, selected ? tokens.m_text_1 : tokens.m_text_2,
-			ICON_SIZE);
+		// 锁定项用三级文字色表达「处理中不可切换」的禁用视觉（仅靠点击无效
+		// 不够，需要在视觉上就能看出）。
+		const QColor icon_color = locked ? tokens.m_text_3
+								   : (selected ? tokens.m_text_1
+											   : tokens.m_text_2);
+		const QPixmap icon
+			= IconProvider::pixmap(row.m_icon, icon_color, ICON_SIZE);
 
 		if (m_collapsed)
 		{
@@ -397,9 +416,10 @@ SidebarNav::paintEvent(QPaintEvent *v_event)
 								  ICON_SIZE, ICON_SIZE);
 			painter.drawPixmap(icon_rect, icon);
 
-			row_font.setWeight(selected ? QFont::DemiBold : QFont::Normal);
+			row_font.setWeight(selected && !locked ? QFont::DemiBold
+												   : QFont::Normal);
 			painter.setFont(row_font);
-			painter.setPen(selected ? tokens.m_text_1 : tokens.m_text_2);
+			painter.setPen(icon_color);
 			painter.drawText(QRect(icon_x + ICON_SIZE + 8, row.m_rect.y(),
 								   row.m_rect.width()
 									   - (icon_x - row.m_rect.x()) - ICON_SIZE
@@ -494,6 +514,14 @@ SidebarNav::mousePressEvent(QMouseEvent *v_event)
 	const int row = row_at(pos);
 	if (row >= 0)
 	{
+		// 锁定项仍转发激活（主窗口 busy 分支会回到工作台，便于暂停 / 停止），
+		// 但点击时明确提示「处理中不可切换」。
+		if (m_locked_item_ids.contains(m_rows[row].m_id)
+			&& !m_lock_tooltip.isEmpty())
+		{
+			QToolTip::showText(v_event->globalPosition().toPoint(),
+							   m_lock_tooltip, this);
+		}
 		const QString id = m_rows[row].m_id;
 		set_current(id);
 		setFocus(Qt::MouseFocusReason);
@@ -539,8 +567,17 @@ SidebarNav::mouseMoveEvent(QMouseEvent *v_event)
 		update();
 	}
 
+	// 锁定项（处理中不可切换）：悬停显示禁用原因；其余沿用收起态提示。
+	const bool hovered_locked
+		= (row >= 0 && m_locked_item_ids.contains(m_rows[row].m_id)
+		   && !m_lock_tooltip.isEmpty());
+	if (hovered_locked)
+	{
+		QToolTip::showText(v_event->globalPosition().toPoint(),
+						   m_lock_tooltip, this);
+	}
 	// 收起态：导航行 / 品牌区 / 主题区都显示文字提示（对应 cc-switch HoverTip）
-	if (m_collapsed && row >= 0)
+	else if (m_collapsed && row >= 0)
 	{
 		QToolTip::showText(v_event->globalPosition().toPoint(),
 						   m_rows[row].m_text, this);

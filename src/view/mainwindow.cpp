@@ -31,6 +31,7 @@
 #include <QDragLeaveEvent>
 #include <QDropEvent>
 #include <QFile>
+#include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -345,6 +346,9 @@ MainWindow::create_workbench_page()
 	// 视图内部联动（不经过控制器，也不新增第二套处理方式状态）
 	connect(m_video_settings, &VideoSettingsGroup::processing_mode_changed,
 			this, &MainWindow::on_processing_mode_changed);
+	// RIFE 不可用错误态的「前往设置页」动作：切到设置页检查引擎路径。
+	connect(m_video_settings, &VideoSettingsGroup::navigate_settings_requested,
+			this, [this]() { on_nav_activated(NAV_SETTINGS); });
 	connect(m_process_mode, &ProcessModeGroup::batch_mode_changed, this,
 			[this](bool v_batch)
 			{
@@ -847,6 +851,11 @@ MainWindow::setup_window_buttons()
 //   RESR_UI_LANG_SWITCH = zh|en                运行时切换语言（验证保留选择）
 //   RESR_UI_MODEL_POPUP = 1                    截图时展开模型下拉（核对分组）
 //   RESR_UI_DUMP_SETTINGS = <txt 路径>         导出 collect_settings() 快照
+//   RESR_UI_INPUT = <文件路径>                 启动后预载输入（图片或视频，
+//          走真实拖放通道，控制器会话 / 按钮状态与手工操作一致；用于验证
+//          跨入口切换是否保持输入）
+//   RESR_UI_SWITCH_TO = upscale|interpolate    启动初始化完成后再切一次处理
+//          入口（无人值守复现「插帧页选视频 → 切超分」「图片输入 → 切插帧」）
 // 设计目的：让 UI 视觉回归不依赖窗口句柄 / 前台焦点，可在任意 CI 环境跑。
 // ---------------------------------------------------------------------------
 void
@@ -1050,6 +1059,56 @@ MainWindow::apply_debug_hooks()
 			});
 	}
 
+	// 跨入口切换验收钩子（P0-3）：
+	//   RESR_UI_INPUT=<文件路径>：启动初始化完成后预载输入（图片或视频）。
+	//     走真实 files_dropped 通道，让控制器会话 / 控制按钮与手工拖入一致；
+	//     拖入前先按文件类型同步控制器会话的媒体类型（双入口的强制类型只在
+	//     视图层，控制器 initialize() 不会自动同步）。
+	//   RESR_UI_SWITCH_TO=upscale|interpolate：预载输入后再切一次入口，复现
+	//     「插帧页选视频 → 切超分不清空且为视频模式」「图片输入 → 切插帧
+	//     保留输入 + 内联提示 + 开始禁用」。
+	// 计时器注册得比 RESR_UI_SHOT 早：截图 / dump 时状态已收敛。
+	const QString debug_input_path = qEnvironmentVariable("RESR_UI_INPUT").trimmed();
+	const QString debug_switch_to
+		= qEnvironmentVariable("RESR_UI_SWITCH_TO").trimmed().toLower();
+	if (!debug_input_path.isEmpty() || debug_switch_to == QStringLiteral("upscale")
+		|| debug_switch_to == QStringLiteral("interpolate"))
+	{
+		QTimer::singleShot(
+			0, this,
+			[this, debug_input_path, debug_switch_to]()
+			{
+				if (!debug_input_path.isEmpty())
+				{
+					// 仅预载可识别的单文件（目录 / 不支持的类型跳过，避免验收
+					// 自动化被控制器的提示对话框阻塞）。
+					MediaKind file_kind = is_video_mode() ? MediaKind::VIDEO
+														  : MediaKind::IMAGE;
+					const bool known = MediaPreviewPanel::classify_input_file(
+						debug_input_path, &file_kind);
+					if (known && QFileInfo(debug_input_path).isFile())
+					{
+						// 先同步控制器会话媒体类型：双入口的强制类型只存在于
+						// 视图层，控制器 initialize() 不会自动同步；不先同步
+						// 会让拖入被会话类型拒绝并弹提示框。
+						emit mode_changed(file_kind, true);
+						emit files_dropped(QStringList{ debug_input_path });
+						// 输入可能让超分页媒体类型与入口对齐
+						// （视频输入 → 视频处理）。
+						apply_workbench_entry();
+					}
+				}
+				if (debug_switch_to == QStringLiteral("upscale"))
+				{
+					on_nav_activated(NAV_UPSCALE);
+				}
+				else if (debug_switch_to == QStringLiteral("interpolate"))
+				{
+					on_nav_activated(NAV_INTERPOLATE);
+				}
+			});
+	}
+
 	// 视觉回归钩子：RESR_UI_SHOT 指定路径时，离屏渲染当前界面后退出（见下方说明）。
 	// 渲染放到事件循环的第一拍：控制器在 MainWindow 构造之后才 initialize()，
 	// 立即渲染会拍不到「设置页引擎路径」等由控制器下发的初始状态。
@@ -1183,6 +1242,13 @@ MainWindow::apply_debug_hooks()
 					// 与 RESR_UI_NAV 取值一致，便于验收脚本核对入口语义。
 					stream << "nav=" << nav_token(m_current_nav) << "\n";
 					stream << "kind=" << media_kind_token(settings.m_kind)
+						   << "\n";
+					// 输入状态（非翻译 token）：验证跨入口切换是否保留输入。
+					//   input_count = 1 单文件 / N 批量目录可处理文件数 / 0 空
+					//   input_kind  = image|video|none
+					stream << "input_count=" << m_preview->input_count()
+						   << "\n";
+					stream << "input_kind=" << m_preview->input_kind_token()
 						   << "\n";
 					// 处理方式由 domain 从插帧设置推导（互斥语义的单一来源）
 					stream << "processing_mode="
@@ -1332,11 +1398,16 @@ MainWindow::setup_shortcuts()
 	}
 
 	// 任务控制快捷键：Ctrl+Enter 按当前状态开始/暂停/继续；Ctrl+Shift+X 停止。
+	// 插帧页保留图片输入时开始被禁用（跨入口兼容提示），快捷键同样拦截。
 	QShortcut *primary_shortcut
 		= new QShortcut(QKeySequence("Ctrl+Return"), this);
 	connect(primary_shortcut, &QShortcut::activated, this,
 			[this]()
 			{
+				if (m_entry_input_incompatible)
+				{
+					return;
+				}
 				if (m_last_control_state.m_primary_action
 					== PrimaryAction::START)
 				{
@@ -1437,11 +1508,27 @@ MainWindow::apply_workbench_entry()
 	m_video_settings->set_workbench_entry(
 		interpolate ? VideoProcessingMode::INTERPOLATE
 					: VideoProcessingMode::UPSCALE);
-	// 插帧页强制视频（媒体类型切换隐藏）；超分页恢复页内保存的类型
-	// （图片 / 视频都支持超分）。
-	const MediaKind target_kind
-		= interpolate ? MediaKind::VIDEO : m_upscale_media_kind;
+	// 入口决定的媒体类型：
+	//   - 插帧页强制视频（媒体类型切换隐藏）；
+	//   - 超分页恢复页内保存的类型，但跨入口切换时以「当前已选输入」为准：
+	//     视频输入切回超分页要自动为「视频处理」，清空 / 弹窗都不发生。
+	MediaKind target_kind = MediaKind::VIDEO;
+	if (!interpolate)
+	{
+		if (m_preview->has_video_input())
+		{
+			m_upscale_media_kind = MediaKind::VIDEO;
+		}
+		else if (m_preview->has_image_input())
+		{
+			m_upscale_media_kind = MediaKind::IMAGE;
+		}
+		target_kind = m_upscale_media_kind;
+	}
 	m_function_mode->setVisible(!interpolate);
+	// 入口收敛不是用户主动切换图片 / 视频：控制器据此只同步会话类型，
+	// 不清空已有输入（不兼容时由视图内联提示 + 禁用开始）。
+	m_entry_switch_in_progress = true;
 	if (m_current_media_kind != target_kind)
 	{
 		// set_mode 触发模式联动（保存 / 恢复基本设置、预览 / 高级设置类型）
@@ -1453,12 +1540,55 @@ MainWindow::apply_workbench_entry()
 		m_video_settings->set_controls_visible(true);
 		m_video_settings->setVisible(true);
 	}
+	m_entry_switch_in_progress = false;
 	// 媒体类型联动里已按视频设置卡的处理方式渲染；入口为超分页时再兜底
 	// 一次（图片模式 / 视频超分页的模型与倍数必须可见）。
 	m_basic->set_processing_mode(interpolate ? VideoProcessingMode::INTERPOLATE
 											 : VideoProcessingMode::UPSCALE);
+	// P0-1：插帧页没有可用的基本设置控件（模型 / 倍数 / 图片类型都不参与），
+	// 整卡隐藏避免空卡；高级参数隐藏插帧管线不使用的图块 / TTA 两行。
+	m_basic->setVisible(!interpolate);
+	m_advanced->set_interpolation_entry(interpolate);
+	// P0-3：插帧页若保留了图片输入，不弹窗、不清空，内联提示 + 禁用开始。
+	update_entry_input_compatibility();
+	refresh_entry_control_state();
 	update_header_for_current_page();
 	update_mode_hint();
+}
+
+bool
+MainWindow::update_entry_input_compatibility()
+{
+	// 只有「插帧处理页 + 单文件图片输入」这一种跨入口保留输入的情况不兼容：
+	// 插帧只处理视频。状态变化时刷新内联提示与开始按钮可用性。
+	const bool incompatible = (m_current_nav == NAV_INTERPOLATE)
+							  && (m_preview != nullptr)
+							  && m_preview->has_image_input();
+	if (m_entry_input_incompatible == incompatible)
+	{
+		return false;
+	}
+	m_entry_input_incompatible = incompatible;
+	refresh_entry_control_state();
+	update_mode_hint();
+	return true;
+}
+
+void
+MainWindow::refresh_entry_control_state()
+{
+	if (m_progress == nullptr)
+	{
+		return;
+	}
+	// 视图只叠加「跨入口输入不兼容」这一条禁用：其它状态仍以控制器下发的
+	// ControlState 为唯一来源。
+	ControlState state = m_last_control_state;
+	if (m_entry_input_incompatible)
+	{
+		state.m_primary_enabled = false;
+	}
+	m_progress->apply_control_state(state);
 }
 
 void
@@ -1504,12 +1634,15 @@ MainWindow::on_mode_changed_internal(MediaKind v_kind)
 	{
 		m_upscale_media_kind = v_kind;
 	}
+	// 媒体类型变化可能改变「跨入口输入兼容」状态（如图片输入 + 插帧页）。
+	update_entry_input_compatibility();
 	// 侧栏高亮由入口决定（on_nav_activated / show_page 维护），媒体类型切换
 	// 不再改变导航高亮。
 	update_header_for_current_page();
 	update_mode_hint();
 	update_task_chip();
-	emit mode_changed(v_kind);
+	// from_entry=true：跨入口切换引起的媒体类型收敛，控制器保留输入不清空。
+	emit mode_changed(v_kind, m_entry_switch_in_progress);
 }
 
 void
@@ -1551,11 +1684,11 @@ MainWindow::update_header_for_current_page()
 		m_header->set_title_level(AppPageHeader::TitleLevel::APP);
 		if (interpolate)
 		{
-			// 插帧处理页：强制视频，副标题说明输出语义（帧率 ×倍数、原分辨率、
-			// 保留原音轨），页内提示补「不做超分 / 先超分再插帧」。
+			// 插帧处理页：强制视频。副标题只描述能力，不写死 ×2/×4（避免与
+			// 旧模型只支持 ×2 的限制 / 实际选择冲突）。
 			m_header->set_title(MainWindow::tr("插帧处理"));
 			m_header->set_subtitle(
-				MainWindow::tr("帧率 ×2/×4 · 原分辨率 · 保留原音轨"));
+				MainWindow::tr("提升帧率 · 保持原分辨率 · 保留原音轨"));
 			m_header->set_leading_icon(QStringLiteral("film"));
 		}
 		else
@@ -1565,7 +1698,7 @@ MainWindow::update_header_for_current_page()
 			m_header->set_subtitle(
 				video_mode
 					? MainWindow::tr("视频超分 · 重新编码 · 保留原音轨")
-					: MainWindow::tr("图片超分 · 保持原始构图 · 输出原格式"));
+					: MainWindow::tr("图片超分 · 保持原始构图"));
 			m_header->set_leading_icon(video_mode ? QStringLiteral("video")
 												  : QStringLiteral("image"));
 		}
@@ -1634,18 +1767,20 @@ MainWindow::update_mode_hint()
 	{
 		return;
 	}
-	// 模式 / 处理方式已由侧栏入口与页内媒体类型 tab 表达，这里只保留一条
-	// 简短引导；插帧处理页按视频语义提示（插帧只处理视频）。
-	if (m_current_nav == NAV_INTERPOLATE)
+	// P1：模式 / 批量语义已由侧栏入口、页内媒体类型 tab 与空态文案表达，
+	// 正常情况下不再显示右上「选择或拖入…即可开始」提示（重复且冗长）。
+	if (m_entry_input_incompatible)
 	{
-		m_mode_hint->setText(is_batch_mode()
-								 ? MainWindow::tr("选择或拖入视频文件夹即可开始")
-								 : MainWindow::tr("选择或拖入视频即可开始"));
+		// 跨入口保留了图片输入：内联提示可见（不弹窗、不清空输入）。
+		m_mode_hint->setText(
+			MainWindow::tr("插帧处理只支持视频，请重新选择视频"));
+		m_mode_hint->set_error(true);
+		m_mode_hint->setVisible(true);
 		return;
 	}
-	m_mode_hint->setText(is_batch_mode()
-							 ? MainWindow::tr("选择或拖入文件夹即可开始")
-							 : MainWindow::tr("选择或拖入文件即可开始"));
+	m_mode_hint->clear();
+	m_mode_hint->set_error(false);
+	m_mode_hint->setVisible(false);
 }
 
 void
@@ -1670,11 +1805,13 @@ MainWindow::resizeEvent(QResizeEvent *v_event)
 		}
 	}
 
-	// 窄窗口下模式行横向空间不足：隐藏可选的模式提示，避免顶行被裁切；
-	// 默认/更大窗口仍显示提示。
+	// 窄窗口下模式行横向空间不足：隐藏可选的模式提示，避免顶行被裁切
+	// （「插帧只支持视频」这类兼容警告即使窄窗口也保留可见）。
 	if (m_mode_hint != nullptr)
 	{
-		m_mode_hint->setVisible(!narrow);
+		const bool has_hint = !m_mode_hint->text().isEmpty();
+		m_mode_hint->setVisible(has_hint
+								&& (m_entry_input_incompatible || !narrow));
 	}
 }
 
@@ -1777,6 +1914,8 @@ MainWindow::retranslate_all()
 	m_sidebar->set_item_text(NAV_SETTINGS, MainWindow::tr("设置"));
 	m_sidebar->set_item_text(NAV_ABOUT, MainWindow::tr("关于"));
 	m_sidebar->retranslate_ui();
+	// busy 时侧栏锁定 tooltip 也随语言刷新
+	update_sidebar_lock();
 
 	// —— 页头（标题 / 副标题 / 刷新按钮 / 状态徽章 / 模式提示）——
 	update_header_for_current_page();
@@ -2016,6 +2155,9 @@ MainWindow::set_input_selection(const QString &v_path, int v_valid_file_count,
 	m_preview->set_input(v_path, v_valid_file_count, v_is_directory);
 	// 批量目录 0 个有效文件时不显示「准备就绪」，同时控制器会禁用开始。
 	m_progress->set_input_ready(!v_is_directory || v_valid_file_count > 0);
+	// 新输入可能改变「插帧页保留了图片输入」的兼容状态与开始可用性。
+	update_entry_input_compatibility();
+	refresh_entry_control_state();
 }
 
 void
@@ -2023,6 +2165,8 @@ MainWindow::clear_input_selection()
 {
 	m_preview->clear_input();
 	m_progress->set_input_ready(false);
+	update_entry_input_compatibility();
+	refresh_entry_control_state();
 }
 
 void
@@ -2062,8 +2206,26 @@ void
 MainWindow::apply_control_state(const ControlState &v_state)
 {
 	m_last_control_state = v_state;
-	m_progress->apply_control_state(v_state);
+	refresh_entry_control_state();
 	set_workbench_busy(v_state.m_busy);
+}
+
+void
+MainWindow::update_sidebar_lock()
+{
+	if (m_sidebar == nullptr)
+	{
+		return;
+	}
+	// busy（处理中）锁定两个处理入口：视觉置灰 + 悬停 tooltip；设置 / 关于
+	// 仍允许进入（处理中可查看设置，页头任务 chip 可回到工作台）。
+	const QStringList locked
+		= m_workbench_busy
+			  ? QStringList{ NAV_UPSCALE, NAV_INTERPOLATE }
+			  : QStringList();
+	m_sidebar->set_locked_item_ids(
+		locked, m_workbench_busy ? MainWindow::tr("处理中不可切换")
+								 : QString());
 }
 
 void
@@ -2075,6 +2237,8 @@ MainWindow::set_workbench_busy(bool v_busy)
 	}
 	m_workbench_busy = v_busy;
 	update_task_chip();
+	// 侧栏处理入口的禁用视觉 + tooltip（不能只是点击无效）。
+	update_sidebar_lock();
 
 	// 工作台编辑区：输入/输出预览、参数卡、模式分段、页头刷新。
 	// 进度卡内的开始/暂停/继续与停止按钮由 ControlState 独立控制，不在此
@@ -2216,6 +2380,13 @@ MainWindow::reset_to_defaults()
 	m_upscale_media_kind = MediaKind::IMAGE;
 	m_current_nav = NAV_UPSCALE;
 	m_function_mode->setVisible(true);
+	// 入口复位时恢复被插帧入口隐藏的 UI：基本设置卡 / 高级参数图块与 TTA /
+	// 跨入口兼容提示。
+	m_basic->setVisible(true);
+	m_advanced->set_interpolation_entry(false);
+	m_entry_input_incompatible = false;
+	refresh_entry_control_state();
+	update_mode_hint();
 	// 只在工作台页同步导航高亮；在设置页 / 关于页点「恢复默认设置」时
 	// 不把页面切走（入口状态已复位，返回工作台即为超分处理页）。
 	if (m_pages->currentIndex() == PAGE_WORKBENCH)

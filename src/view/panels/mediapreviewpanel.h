@@ -63,6 +63,25 @@ class MediaPreviewPanel : public QWidget
 	void
 	set_media_kind(MediaKind v_kind);
 
+	// —— 输入状态查询（供主窗口做跨入口兼容判断与验收 dump）——
+	bool
+	has_input() const;
+	// 单文件输入的媒体类型（按扩展名判定，与控制器 / 领域语义一致）；
+	// 目录输入返回 false（批量目录的媒体类型由当前入口决定）。
+	bool
+	has_video_input() const;
+	bool
+	has_image_input() const;
+	// 输入数量（单文件 = 1；目录 = 可处理文件数；空 = 0）
+	int
+	input_count() const;
+	// 输入媒体类型 token：image / video / none（非翻译；目录按当前入口）
+	QString
+	input_kind_token() const;
+	// 按扩展名判定文件媒体类型（供无人值守验收钩子预载输入前同步会话）。
+	static bool
+	classify_input_file(const QString &v_path, MediaKind *v_kind);
+
 	// 拖放高亮：由主窗口根据「是否接受本次拖放」统一驱动（busy / 非工作台页
 	// 不接受时不高亮），面板自身不再监听全窗口事件。
 	void
@@ -215,6 +234,13 @@ class MediaPreviewPanel : public QWidget
 	int m_input_valid_file_count = 0;
 	QString m_input_suffix_upper;
 	QString m_input_dir_size_text;
+	// 单文件输入的媒体类型（按扩展名判定，供跨入口兼容 / dump 使用）
+	bool m_input_is_image_file = false;
+	bool m_input_is_video_file = false;
+	// 视频元数据快照（分辨率 / 帧率 / 时长；未就绪时为空 / 0）
+	QSize m_input_video_resolution;
+	double m_input_video_frame_rate = 0.0;
+	qint64 m_input_video_duration_ms = 0;
 
 	// —— 输出状态快照 ——
 	OutputDisplay m_output_display = OutputDisplay::NONE;

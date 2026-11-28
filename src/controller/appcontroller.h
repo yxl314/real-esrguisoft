@@ -64,8 +64,10 @@ class AppController : public QObject
 
 	void
 	on_files_dropped(const QStringList &v_files);
+	// v_from_entry：媒体类型变化由侧栏处理入口切换触发（跨入口保持输入，
+	// 不兼容时不清空 / 不弹窗，交给视图内联提示 + 禁用开始）。
 	void
-	on_mode_changed(MediaKind v_kind);
+	on_mode_changed(MediaKind v_kind, bool v_from_entry);
 	void
 	on_batch_mode_changed(bool v_batch_mode);
 

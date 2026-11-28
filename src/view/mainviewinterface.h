@@ -72,9 +72,12 @@ class IMainView : public QWidget
 	stop_requested(); // 点击「取消处理」
 	void
 	files_dropped(const QStringList &v_files); // 拖放文件 / 目录
-	// 图片 / 视频模式切换（视图内部已做好界面联动，控制器仅同步会话）
+	// 图片 / 视频模式切换（视图内部已做好界面联动，控制器仅同步会话）。
+	// v_from_entry = true 表示这次媒体类型收敛由侧栏处理入口切换触发（不是
+	// 用户在页内主动切换图片 / 视频）：控制器只同步会话类型，不清空已有输入
+	// （跨入口切换要尽量保持用户输入；不兼容时由视图内联提示并禁用开始）。
 	void
-	mode_changed(MediaKind v_kind);
+	mode_changed(MediaKind v_kind, bool v_from_entry);
 	// 单文件 / 批量模式切换
 	void
 	batch_mode_changed(bool v_batch_mode);

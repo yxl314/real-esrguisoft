@@ -43,13 +43,20 @@ ProgressPanel::ProgressPanel(QWidget *v_parent)
 	m_progress_bar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
 	// —— 主操作 + 停止：放在进度条右侧，符合常见任务进度布局 ——
-	// 主操作只显示图标（开始/暂停/继续），文案放 tooltip / 无障碍名称。
-	m_primary_btn = new ActionButton(ActionButton::Variant::PRIMARY_ICON,
-									 QString(), QStringLiteral("play"), this);
+	// 主操作是「图标 + 文字」的 PRIMARY 按钮：空闲「开始处理」、运行中
+	// 「暂停处理」、暂停后「继续处理」；停止按钮只在忙碌（运行 / 暂停）时
+	// 出现，空闲 / 完成后不占位（避免用户误以为是可点的取消）。
+	m_primary_btn
+		= new ActionButton(ActionButton::Variant::PRIMARY,
+						   ProgressPanel::tr("开始处理"),
+						   QStringLiteral("play"), this);
 	m_primary_btn->setEnabled(false);
+	m_primary_btn->setToolTip(ProgressPanel::tr("开始处理"));
+	m_primary_btn->setAccessibleName(ProgressPanel::tr("开始处理"));
 	m_stop_btn = new ActionButton(ActionButton::Variant::ICON_COMPACT,
 								  QString(), QStringLiteral("square"), this);
 	m_stop_btn->setEnabled(false);
+	m_stop_btn->hide();
 	m_stop_btn->setToolTip(ToolTips::stop_button());
 	m_stop_btn->setAccessibleName(ToolTips::stop_button());
 	m_stop_btn->set_hover_tone(IconProvider::Tone::DANGER);
@@ -182,12 +189,14 @@ ProgressPanel::apply_control_state(const ControlState &v_state)
 			icon = QStringLiteral("play");
 			break;
 	}
-	m_primary_btn->setText(QString());
+	m_primary_btn->set_button_text(text);
 	m_primary_btn->set_icon_name(icon);
 	m_primary_btn->setToolTip(text);
 	m_primary_btn->setAccessibleName(text);
 	m_primary_btn->setEnabled(v_state.m_primary_enabled);
 	m_stop_btn->setEnabled(v_state.m_stop_enabled);
+	// 停止按钮只在忙碌（运行 / 暂停 / 收尾）时出现；空闲 / 完成 / 失败不显示。
+	m_stop_btn->setVisible(v_state.m_busy);
 }
 
 void

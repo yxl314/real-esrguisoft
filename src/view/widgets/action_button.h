@@ -53,6 +53,12 @@ class ActionButton : public QPushButton
 	QString
 	icon_name() const;
 
+	// 运行时更新按钮文字（用于「开始处理 / 暂停 / 继续」这类文案随状态变化
+	// 的按钮）。图标形态按钮只记存文本（供 tooltip / 无障碍名称），不显示文字；
+	// 之后因主题 / 变体刷新时也使用这里记存的最新文本。
+	void
+	set_button_text(const QString &v_text);
+
 	// 悬停时图标切换成另一种语义色（如关闭按钮：平时灰、悬停红）
 	void
 	set_hover_tone(IconProvider::Tone v_tone);
