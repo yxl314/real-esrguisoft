@@ -198,8 +198,24 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 VideoProcessingMode
 VideoSettingsGroup::processing_mode() const
 {
-	return combo_enum_value(m_processing_mode_combo,
-							VideoProcessingMode::UPSCALE);
+	// 处理方式由工作台入口（侧栏「超分处理 / 插帧处理」）决定，卡内不再提供
+	// 下拉；组合框仅保留为内部状态载体（隐藏），不参与判定。
+	return m_entry_mode;
+}
+
+void
+VideoSettingsGroup::set_workbench_entry(VideoProcessingMode v_entry)
+{
+	// 入口只可能是超分 / 插帧两种；调用方保证语义正确。
+	if (m_entry_mode != v_entry)
+	{
+		m_entry_mode = v_entry;
+		// 隐藏的组合框与入口保持同步：旧验收脚本仍可能按 objectName 查找
+		// 该控件，且切页后内部状态不应残留上一次入口的选择。
+		const QSignalBlocker blocker(m_processing_mode_combo);
+		select_combo_enum(m_processing_mode_combo, v_entry);
+	}
+	refresh_processing_mode_visibility();
 }
 
 VideoEncoding
@@ -217,10 +233,11 @@ VideoSettingsGroup::quality() const
 InterpolationMode
 VideoSettingsGroup::interpolation() const
 {
-	// 超分模式 / 引擎不可用：插帧关闭。处理方式是唯一 UI 状态来源，收集时
-	// 只换算为 MediaSettings::m_interpolation（不新增第二套持久化状态）。
-	if (processing_mode() != VideoProcessingMode::INTERPOLATE
-		|| !m_interpolation_available)
+	// 处理方式由入口决定：超分处理页恒为关闭；插帧处理页返回所选倍数。
+	// 引擎缺失时仍返回所选倍数（入口语义优先）：开始处理前由控制器按
+	// video_processing_mode() == INTERPOLATE 校验 RIFE 可用性并给出明确错误，
+	// 不会被静默降级成超分。
+	if (processing_mode() != VideoProcessingMode::INTERPOLATE)
 	{
 		return InterpolationMode::OFF;
 	}
@@ -257,7 +274,9 @@ void
 VideoSettingsGroup::set_controls_visible(bool v_visible)
 {
 	m_controls_visible = v_visible;
-	m_processing_mode_row->setVisible(v_visible);
+	// 「处理方式」由工作台入口决定：该行恒隐藏（控件与 tr 文案保留，供旧
+	// 验收脚本 / 翻译源校验），不再向用户提供超分 / 插帧下拉。
+	m_processing_mode_row->setVisible(false);
 	m_encoding_row->setVisible(v_visible);
 	m_quality_row->setVisible(v_visible);
 	m_refresh_btn->setVisible(v_visible);
@@ -275,17 +294,11 @@ VideoSettingsGroup::set_interpolation_availability(bool v_available,
 {
 	m_interpolation_available = v_available;
 	m_interpolation_reason = v_reason;
-	const VideoProcessingMode previous = processing_mode();
-	// 重建「处理方式」条目：引擎缺失时禁用「插帧」选项并回退超分；引擎恢复
-	// 可用（如设置页改了引擎路径）时重新放开该选项。
-	rebuild_processing_mode_items(previous);
+	// 处理方式由入口决定，引擎缺失不再回退处理方式下拉值；只更新条目
+	// （隐藏下拉的内部状态）与插帧行可用性 / 安装提示。
+	rebuild_processing_mode_items(processing_mode());
 	refresh_processing_mode_visibility();
 	update_tooltips();
-	// 回退改变了处理方式时通知主窗口联动基本设置卡
-	if (previous != processing_mode())
-	{
-		emit processing_mode_changed(processing_mode());
-	}
 }
 
 void
@@ -304,9 +317,12 @@ VideoSettingsGroup::reset_to_defaults()
 {
 	select_combo_enum(m_encoding_combo, VideoEncoding::H264);
 	select_combo_enum(m_quality_combo, VideoQuality::BALANCED);
-	// 处理方式回到「超分」；帧率倍数回到默认 ×2（供下次切到插帧模式使用），
-	// 插帧模型回到默认 v4.6，转场阈值归零（默认关闭）。
-	select_combo_enum(m_processing_mode_combo, VideoProcessingMode::UPSCALE);
+	// 「恢复视频默认设置」只复位本卡参数，不切换工作台入口（入口由侧栏
+	// 决定）：帧率倍数回到默认 ×2、插帧模型回到默认 v4.6、转场阈值归零。
+	{
+		const QSignalBlocker blocker(m_processing_mode_combo);
+		select_combo_enum(m_processing_mode_combo, processing_mode());
+	}
 	select_combo_enum(m_interpolation_combo, InterpolationMode::X2);
 	rebuild_interpolation_model_items(InterpolationModel::RIFE_V46);
 	m_scene_threshold_spin->setValue(0.0);
@@ -393,7 +409,12 @@ VideoSettingsGroup::refresh_interpolation_hint()
 			"输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。\n"
 			"转场阈值 > 0 时，场景切换处不生成插值帧（用前一原始帧替代），"
 			"帧数 / 帧率 / 时长不变。")
-			.arg(multiplier));
+			.arg(multiplier)
+		// 插帧处理页的两步处理提示：本页不提供超分，需要更高分辨率时先
+		// 超分再插帧（不提供一键叠加，保持「一次任务只做一种」的领域契约）。
+		+ QStringLiteral("\n")
+		+ VideoSettingsGroup::tr(
+			"插帧模式不做超分；如需更高分辨率，请先使用超分处理，再处理插帧。"));
 	if (!interpolation_x4_supported())
 	{
 		m_interpolation_hint->setText(
@@ -417,17 +438,12 @@ VideoSettingsGroup::rebuild_processing_mode_items(VideoProcessingMode v_select)
 		static_cast<int>(VideoProcessingMode::INTERPOLATE));
 	if (!m_interpolation_available)
 	{
-		// RIFE 缺失：保留「插帧」条目（说明能力存在）但不可选
+		// RIFE 缺失：保留「插帧」条目（说明能力存在）但不可选；条目不展示，
+		// 仅作为内部状态载体 / 旧验收脚本兼容。
 		disable_combo_item(m_processing_mode_combo, 1);
 	}
+	// 隐藏下拉与入口决定的值保持一致；入口不会被下拉的可用性改变。
 	select_combo_enum(m_processing_mode_combo, v_select);
-	// 引擎不可用时不允许停留在插帧模式：回退超分
-	if (!m_interpolation_available
-		&& processing_mode() == VideoProcessingMode::INTERPOLATE)
-	{
-		select_combo_enum(m_processing_mode_combo,
-						  VideoProcessingMode::UPSCALE);
-	}
 	if (m_processing_mode_combo->currentIndex() < 0)
 	{
 		m_processing_mode_combo->setCurrentIndex(0);
@@ -673,11 +689,7 @@ VideoSettingsGroup::retranslate_ui()
 	// 不可用状态 / tooltip 原因来自控制器下发的列表，rebuild 内保留。
 	rebuild_interpolation_model_items(interpolation_model_value);
 
-	// 引擎不可用时重建会回退超分：同步通知主窗口联动基本设置卡
-	if (processing_mode_value != processing_mode())
-	{
-		emit processing_mode_changed(processing_mode());
-	}
+	// 处理方式由入口决定，重建下拉条目不会改变它（无需再通知主窗口）。
 
 	// 保持外部设定的可见性 / 可用性（retranslate 只改文案）
 	set_controls_visible(m_controls_visible);

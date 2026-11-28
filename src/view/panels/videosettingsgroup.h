@@ -4,19 +4,26 @@
 // ============================================================================
 // 视图层 - 视频设置卡（cc-switch v4 卡片体系）
 //
-// 「处理方式：超分 / 插帧」是视频处理的**功能划分**（两选一，默认超分）：
-// 超分与插帧互斥，语义由领域 video_processing_mode() 保证（插帧开启即跳过
-// 超分），本卡不保存第二套处理方式状态 —— 组合框的 UI 选择只映射为
-// MediaSettings::m_interpolation（超分 → OFF；插帧 → X2 / X4）。
-//   - 超分模式：隐藏插帧设置行；模型 / 放大倍数由基本设置卡展示；
-//   - 插帧模式：展示「插帧设置」行（帧率 ×2 / ×4，默认 ×2）、「转场阈值」行
-//     （0.00–1.00，0 = 关闭，默认关闭）与输出语义提示，基本设置卡隐藏（并
-//     禁用）模型 / 放大倍数。
-// 编码格式 / 编码质量在两种处理方式下均可见，切换处理方式不改变其选择。
+// 侧栏改造后「超分 / 插帧」不再由卡内「处理方式」下拉表达，而由工作台入口
+// （超分处理页 / 插帧处理页）决定，本卡只按入口渲染：
+//   - 处理方式行始终隐藏（控件保留为内部状态载体，不删除 tr 文案）；
+//   - 超分处理页（视频媒体类型）：「编码格式 / 编码质量」可见，插帧三行
+//     （插帧设置 / 插帧模型 / 转场阈值）始终隐藏；模型 / 放大倍数由基本
+//     设置卡展示（该页处理方式恒为 UPSCALE）；
+//   - 插帧处理页：展示「插帧设置」行（帧率 ×2 / ×4，默认 ×2）、「插帧模型」
+//     行、「转场阈值」行（0.00–1.00，0 = 关闭）、输出语义提示与两步处理提示，
+//     编码格式 / 编码质量仍可见；基本设置卡隐藏（并禁用）模型 / 放大倍数。
 //
-// 图片模式下整卡隐藏（卡片外壳保留），RIFE 插帧引擎缺失时禁用「插帧」选项、
-// 回退超分并给出安装提示。i18n：文案走 tr()；组合框条目用 userData 承载枚举
-// （不按显示文本反解），retranslate_ui() 重建条目文本并保留当前选择。
+// 处理方式与领域语义：主窗口按入口调用 set_workbench_entry()，本卡的
+// processing_mode() 返回入口决定的枚举；收集设置时仍只换算为
+// MediaSettings::m_interpolation（超分页 → OFF；插帧页 → X2 / X4），
+// 领域 video_processing_mode() 契约不变。旧模型（anime / HD / UHD）只支持
+// ×2 的限制（interpolation_model_max_multiplier）在插帧页继续生效。
+//
+// 图片模式下整卡隐藏（卡片外壳保留）。RIFE 插帧引擎缺失时插帧行禁用并给出
+// 安装提示（插帧页仍保持插帧语义，开始处理时由控制器前置校验报明确错误）。
+// i18n：文案走 tr()；组合框条目用 userData 承载枚举（不按显示文本反解），
+// retranslate_ui() 重建条目文本并保留当前选择。
 // ============================================================================
 
 #include "card_widget.h"
@@ -37,9 +44,15 @@ class VideoSettingsGroup : public CardWidget
   public:
 	explicit VideoSettingsGroup(QWidget *v_parent = nullptr);
 
-	// 处理方式：超分（默认）/ 插帧（两选一）
+	// 当前工作台入口对应的处理方式：超分处理页 = UPSCALE，插帧处理页 =
+	// INTERPOLATE。由 MainWindow 在切页时经 set_workbench_entry() 下发；
+	// 卡内「处理方式」行已隐藏，组合框只作为内部状态载体保留。
 	VideoProcessingMode
 	processing_mode() const;
+	// 工作台入口下发：锁定处理方式并刷新行可见性（处理方式行恒隐藏，
+	// 插帧三行仅在插帧入口 + 视频可见时展示）。不触发 processing_mode_changed。
+	void
+	set_workbench_entry(VideoProcessingMode v_entry);
 	VideoEncoding
 	encoding() const;
 	VideoQuality
@@ -139,6 +152,8 @@ class VideoSettingsGroup : public CardWidget
 	HintLabel *m_image_mode_hint;
 	HintLabel *m_interpolation_hint;
 	HintLabel *m_interpolation_install_hint;
+	// 入口决定的处理方式（默认超分处理页）；processing_mode() 的唯一来源
+	VideoProcessingMode m_entry_mode = VideoProcessingMode::UPSCALE;
 	bool m_controls_visible;
 	// 默认 true：控制器 initialize() 会在窗口显示前下发真实探测结果
 	bool m_interpolation_available = true;

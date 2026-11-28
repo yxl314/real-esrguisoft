@@ -11,6 +11,15 @@
 //   │           │ QStackedWidget：工作台 / 设置 / 关于            │
 //   └───────────┴──────────────────────────────────────────────┘
 //
+// 侧栏四个入口：超分处理 / 插帧处理 / 设置 / 关于（默认超分处理）。
+// 「超分处理 / 插帧处理」共用同一个工作台页，由入口收敛控件：
+//   - 超分处理页：页内保留图片 / 视频媒体类型切换；处理方式恒为超分，
+//     插帧三行隐藏；视频时展示编码格式 / 质量；
+//   - 插帧处理页：强制视频（媒体类型切换隐藏）、处理方式恒为插帧，
+//     模型 / 放大倍数与「处理方式」行隐藏，只保留插帧设置 / 插帧模型 /
+//     转场阈值 / 编码；页内提示不做超分、需要更高分辨率请先超分。
+// 切页不重建控件，两页各自保留输入状态；收集设置语义见 collect_settings()。
+//
 // 职责边界：只做「装配 + 布局 + 状态转发」，不含业务逻辑；
 // 所有业务操作仍然通过 IMainView 的信号 / 虚方法与 AppController 交互。
 //
@@ -145,6 +154,10 @@ class MainWindow : public IMainView
 	// —— 交互 ——
 	void
 	on_nav_activated(const QString &v_id);
+	// 按当前侧栏入口收敛工作台：媒体类型（插帧页强制视频 / 超分页恢复页内
+	// 保存的类型）、视频设置卡处理方式、基本设置卡模型 / 倍数可见性、页头。
+	void
+	apply_workbench_entry();
 	void
 	on_mode_changed_internal(MediaKind v_kind);
 	// 视频处理方式（超分 / 插帧）切换：联动基本设置卡隐藏 / 恢复模型与倍数
@@ -231,9 +244,14 @@ class MainWindow : public IMainView
 	BasicSettings m_image_basic;
 	BasicSettings m_video_basic;
 	MediaKind m_current_media_kind = MediaKind::IMAGE;
+	// 超分处理页页内保存的媒体类型（插帧页强制视频，不覆盖该状态）；
+	// 从插帧页返回超分页时恢复。默认图片。
+	MediaKind m_upscale_media_kind = MediaKind::IMAGE;
 	AdvancedSettingsPanel *m_advanced = nullptr;
 
-	QString m_current_nav = QStringLiteral("image");
+	// 当前工作台入口："upscale" / "interpolate"；设置 / 关于页不改变入口。
+	// 侧栏选中项可与入口不同（如在设置页时侧栏高亮设置，入口保持上一次值）。
+	QString m_current_nav = QStringLiteral("upscale");
 	// 窄窗口自动折叠侧栏（用户手动展开后仍以其操作为准）：
 	// 1000px 最小宽度下若保持 192px 侧栏，右栏表单会被窗口边缘裁切。
 	bool m_auto_collapsed_sidebar = false;

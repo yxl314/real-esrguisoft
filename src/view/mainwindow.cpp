@@ -69,11 +69,20 @@ const int PAGE_WORKBENCH = 0;
 const int PAGE_SETTINGS = 1;
 const int PAGE_ABOUT = 2;
 
-// 导航 id
-const QString NAV_IMAGE = QStringLiteral("image");
-const QString NAV_VIDEO = QStringLiteral("video");
+// 导航 id（侧栏四个入口）：两个处理入口共用工作台页，
+// 由入口决定页内可用控件与收集语义；设置 / 关于行为不变。
+const QString NAV_UPSCALE = QStringLiteral("upscale");
+const QString NAV_INTERPOLATE = QStringLiteral("interpolate");
 const QString NAV_SETTINGS = QStringLiteral("settings");
 const QString NAV_ABOUT = QStringLiteral("about");
+
+// 入口 / 处理方式 → 验收 dump token（非翻译，与 RESR_UI_NAV 取值一致）
+QString
+nav_token(const QString &v_nav)
+{
+	return v_nav == NAV_INTERPOLATE ? QStringLiteral("interpolate")
+									: QStringLiteral("upscale");
+}
 
 QString
 app_version()
@@ -107,8 +116,10 @@ MainWindow::MainWindow(QWidget *v_parent) : IMainView(v_parent)
 	m_video_basic.m_model_type = ModelType::REAL_ESR_ANIMEVIDEOV3;
 	m_video_basic.m_scale_factor = ScaleFactor::SCALE4X;
 
-	// 初始状态：图片模式、单文件、就绪
+	// 初始状态：超分处理页、图片模式、单文件、就绪
+	m_current_nav = NAV_UPSCALE;
 	on_mode_changed_internal(MediaKind::IMAGE);
+	m_video_settings->set_workbench_entry(VideoProcessingMode::UPSCALE);
 	show_page(PAGE_WORKBENCH);
 	update_status_badge(ProcessStatus());
 	update_mode_hint();
@@ -153,19 +164,20 @@ MainWindow::setup_shell()
 	shell_layout->setContentsMargins(0, 0, 0, 0);
 	shell_layout->setSpacing(0);
 
-	// —— 左侧栏 ——
+	// —— 左侧栏：超分处理 / 插帧处理 / 设置 / 关于（默认超分处理）——
+	// 图标复用 Lucide 资源：超分=sparkles（增强 / 清晰），插帧=film（帧序列）。
 	m_sidebar = new SidebarNav(app_root);
 	m_sidebar->set_brand(QStringLiteral("RealESRGAN"));
-	m_sidebar->add_item(NAV_IMAGE, MainWindow::tr("图片处理"),
-						QStringLiteral("image"));
-	m_sidebar->add_item(NAV_VIDEO, MainWindow::tr("视频处理"),
-						QStringLiteral("video"));
+	m_sidebar->add_item(NAV_UPSCALE, MainWindow::tr("超分处理"),
+						QStringLiteral("sparkles"));
+	m_sidebar->add_item(NAV_INTERPOLATE, MainWindow::tr("插帧处理"),
+						QStringLiteral("film"));
 	m_sidebar->add_separator();
 	m_sidebar->add_item(NAV_SETTINGS, MainWindow::tr("设置"),
 						QStringLiteral("settings"));
 	m_sidebar->add_item(NAV_ABOUT, MainWindow::tr("关于"),
 						QStringLiteral("info"));
-	m_sidebar->set_current(NAV_IMAGE);
+	m_sidebar->set_current(NAV_UPSCALE);
 	shell_layout->addWidget(m_sidebar);
 
 	connect(m_sidebar, &SidebarNav::item_activated, this,
@@ -819,16 +831,19 @@ MainWindow::setup_window_buttons()
 
 // ---------------------------------------------------------------------------
 // 自检 / 截图钩子（仅由环境变量触发，正常使用时不产生任何影响）
-//   RESR_UI_PAGE = image|video|settings|about  启动后直接切到指定页面
+//   RESR_UI_NAV = upscale|interpolate          启动后选中对应处理入口
+//   RESR_UI_PAGE = image|video|settings|about  兼容旧钩子：
+//          image|video → 超分处理页 + 对应媒体类型；settings|about → 原页面
+//   RESR_UI_PROCESSING_MODE = upscale|interpolate  兼容旧钩子：映射到处理入口
+//          （upscale → 超分处理页；interpolate → 插帧处理页）
+//   RESR_UI_INTERPOLATION = off|x2|x4          兼容旧钩子：x2/x4 隐含插帧入口
+//   RESR_UI_INTERPOLATION_MODEL = <token>      选择插帧模型（rife-v4.6 等）
+//   RESR_UI_SCENE_THRESHOLD = <0.00~1.00>      设置转场阈值（0 = 关闭）
 //   RESR_UI_BATCH = 1                          单文件 / 批量模式批量态
 //   RESR_UI_WIDTH / RESR_UI_HEIGHT             截图窗口尺寸（最小 1000×640）
 //   RESR_UI_SHOT = <png 路径>                  启动后自动截图并退出
 //   RESR_UI_MODEL = <引擎模型名>               选中指定模型（多引擎回归）
 //   RESR_UI_IMAGE_TYPE = real|anime            切换图片类型（影响可选模型）
-//   RESR_UI_PROCESSING_MODE = upscale|interpolate  切换视频处理方式
-//   RESR_UI_INTERPOLATION = off|x2|x4          兼容旧钩子；x2/x4 隐含插帧模式
-//   RESR_UI_INTERPOLATION_MODEL = <token>      选择插帧模型（rife-v4.6 等）
-//   RESR_UI_SCENE_THRESHOLD = <0.00~1.00>      设置转场阈值（0 = 关闭）
 //   RESR_UI_LANG_SWITCH = zh|en                运行时切换语言（验证保留选择）
 //   RESR_UI_MODEL_POPUP = 1                    截图时展开模型下拉（核对分组）
 //   RESR_UI_DUMP_SETTINGS = <txt 路径>         导出 collect_settings() 快照
@@ -839,6 +854,59 @@ MainWindow::apply_debug_hooks()
 {
 	const QString page
 		= qEnvironmentVariable("RESR_UI_PAGE").trimmed().toLower();
+	const QString debug_nav
+		= qEnvironmentVariable("RESR_UI_NAV").trimmed().toLower();
+	const QString debug_processing_mode
+		= qEnvironmentVariable("RESR_UI_PROCESSING_MODE").trimmed().toLower();
+	const QString debug_interpolation
+		= qEnvironmentVariable("RESR_UI_INTERPOLATION").trimmed().toLower();
+
+	// 处理入口解析（优先级：RESR_UI_NAV > RESR_UI_PROCESSING_MODE >
+	// 旧 RESR_UI_INTERPOLATION）。旧 RESR_UI_PAGE=image|video 映射为
+	// 「超分处理页 + 对应媒体类型」，既有验收脚本无需改动即可继续跑。
+	QString entry_nav;
+	if (debug_nav == QStringLiteral("upscale")
+		|| debug_nav == QStringLiteral("interpolate"))
+	{
+		entry_nav = (debug_nav == QStringLiteral("interpolate"))
+						? NAV_INTERPOLATE
+						: NAV_UPSCALE;
+	}
+	else if (debug_processing_mode == QStringLiteral("upscale")
+			 || debug_processing_mode == QStringLiteral("interpolate"))
+	{
+		entry_nav = (debug_processing_mode == QStringLiteral("interpolate"))
+						? NAV_INTERPOLATE
+						: NAV_UPSCALE;
+	}
+	else if (debug_interpolation == QStringLiteral("off")
+			 || debug_interpolation == QStringLiteral("x2")
+			 || debug_interpolation == QStringLiteral("x4"))
+	{
+		entry_nav = (debug_interpolation == QStringLiteral("off"))
+						? NAV_UPSCALE
+						: NAV_INTERPOLATE;
+	}
+	else if (page == QStringLiteral("image") || page == QStringLiteral("video"))
+	{
+		entry_nav = NAV_UPSCALE;
+	}
+	if (!entry_nav.isEmpty())
+	{
+		m_current_nav = entry_nav;
+		// 旧 RESR_UI_PAGE=image|video 同时决定超分页的页内媒体类型
+		if (entry_nav == NAV_UPSCALE
+			&& (page == QStringLiteral("image") || page == QStringLiteral("video")))
+		{
+			m_upscale_media_kind = (page == QStringLiteral("video"))
+									   ? MediaKind::VIDEO
+									   : MediaKind::IMAGE;
+		}
+		apply_workbench_entry();
+		show_page(PAGE_WORKBENCH);
+		m_sidebar->set_current(entry_nav);
+	}
+
 	if (page == QStringLiteral("settings"))
 	{
 		m_sidebar->set_current(NAV_SETTINGS);
@@ -849,11 +917,6 @@ MainWindow::apply_debug_hooks()
 		m_sidebar->set_current(NAV_ABOUT);
 		show_page(PAGE_ABOUT);
 	}
-	else if (page == QStringLiteral("video"))
-	{
-		m_function_mode->set_mode(MediaKind::VIDEO);
-		show_page(PAGE_WORKBENCH);
-	}
 
 	if (qEnvironmentVariable("RESR_UI_BATCH").trimmed() == QStringLiteral("1"))
 	{
@@ -863,8 +926,8 @@ MainWindow::apply_debug_hooks()
 	// 多引擎 / 插帧视觉回归：
 	//   RESR_UI_IMAGE_TYPE = real|anime      切换图片类型（影响可选模型分组）
 	//   RESR_UI_MODEL = <引擎模型名>       选中指定模型（如 models-se / models-cunet）
-	//   RESR_UI_PROCESSING_MODE = upscale|interpolate  切换处理方式（超分/插帧）
-	//   RESR_UI_INTERPOLATION = off|x2|x4  兼容旧钩子：x2/x4 切插帧模式并选倍数
+	//   RESR_UI_INTERPOLATION = x2|x4      旧钩子：入口已映射为插帧处理页，
+	//                                      这里选择帧率倍数
 	//   RESR_UI_INTERPOLATION_MODEL = rife-v4.6|rife-anime|rife-hd|rife-uhd
 	//   RESR_UI_SCENE_THRESHOLD = 0.00~1.00  转场阈值（0 = 关闭）
 	//   RESR_UI_MODEL_POPUP = 1            截图时展开模型下拉（同屏核对引擎分组）
@@ -873,10 +936,6 @@ MainWindow::apply_debug_hooks()
 	const QString debug_image_type
 		= qEnvironmentVariable("RESR_UI_IMAGE_TYPE").trimmed().toLower();
 	const QString debug_model = qEnvironmentVariable("RESR_UI_MODEL").trimmed();
-	const QString debug_processing_mode
-		= qEnvironmentVariable("RESR_UI_PROCESSING_MODE").trimmed().toLower();
-	const QString debug_interpolation
-		= qEnvironmentVariable("RESR_UI_INTERPOLATION").trimmed().toLower();
 	// RESR_UI_INTERPOLATION_MODEL：选择插帧模型（token，大小写不敏感）。
 	const QString debug_interpolation_model
 		= qEnvironmentVariable("RESR_UI_INTERPOLATION_MODEL")
@@ -886,19 +945,19 @@ MainWindow::apply_debug_hooks()
 	const QString debug_scene_threshold
 		= qEnvironmentVariable("RESR_UI_SCENE_THRESHOLD").trimmed();
 	// RESR_UI_LANG_SWITCH = zh|en：在选择之后做一次运行时语言切换，验证
-	// retranslate_ui() 重建条目时保留当前模型 / 倍数 / 处理方式 / 插帧选择。
+	// retranslate_ui() 重建条目时保留当前模型 / 倍数 / 处理入口 / 插帧选择。
 	const QString debug_language_switch
 		= qEnvironmentVariable("RESR_UI_LANG_SWITCH").trimmed().toLower();
 	if (!debug_image_type.isEmpty() || !debug_model.isEmpty()
-		|| !debug_processing_mode.isEmpty() || !debug_interpolation.isEmpty()
+		|| !debug_interpolation.isEmpty()
 		|| !debug_interpolation_model.isEmpty()
 		|| !debug_scene_threshold.isEmpty() || !debug_language_switch.isEmpty())
 	{
 		QTimer::singleShot(
 			0, this,
-			[this, debug_image_type, debug_model, debug_processing_mode,
-			 debug_interpolation, debug_interpolation_model,
-			 debug_scene_threshold, debug_language_switch]()
+			[this, debug_image_type, debug_model, debug_interpolation,
+			 debug_interpolation_model, debug_scene_threshold,
+			 debug_language_switch]()
 			{
 				QComboBox *image_type_combo = findChild<QComboBox *>(
 					QStringLiteral("basicImageTypeCombo"));
@@ -929,50 +988,18 @@ MainWindow::apply_debug_hooks()
 						}
 					}
 				}
-				// 处理方式（超分 / 插帧）与插帧倍数：两者共同决定视频设置卡
-				// 展示哪些行。RESR_UI_INTERPOLATION 保留旧语义（x2 / x4 隐含
-				// 切到插帧模式），便于既有视觉回归脚本平滑迁移。
-				QComboBox *processing_mode_combo = findChild<QComboBox *>(
-					QStringLiteral("processingModeCombo"));
+				// 插帧倍数（旧 RESR_UI_INTERPOLATION=x2|x4）：入口已在构造时
+				// 映射为插帧处理页，这里只选择倍数（控件在插帧页可见）。
 				QComboBox *interpolation_combo = findChild<QComboBox *>(
 					QStringLiteral("interpolationCombo"));
-				VideoProcessingMode processing_mode
-					= VideoProcessingMode::UPSCALE;
-				bool processing_mode_set = false;
-				InterpolationMode interpolation_mode = InterpolationMode::X2;
-				bool interpolation_set = false;
-				if (!debug_processing_mode.isEmpty())
+				if (interpolation_combo != nullptr
+					&& (debug_interpolation == QStringLiteral("x2")
+						|| debug_interpolation == QStringLiteral("x4")))
 				{
-					processing_mode
-						= debug_processing_mode == QStringLiteral("interpolate")
-							  ? VideoProcessingMode::INTERPOLATE
-							  : VideoProcessingMode::UPSCALE;
-					processing_mode_set = true;
-				}
-				if (!debug_interpolation.isEmpty())
-				{
-					processing_mode
-						= debug_interpolation == QStringLiteral("off")
-							  ? VideoProcessingMode::UPSCALE
-							  : VideoProcessingMode::INTERPOLATE;
-					processing_mode_set = true;
-					interpolation_mode
-						= debug_interpolation == QStringLiteral("x4")
+					const InterpolationMode interpolation_mode
+						= (debug_interpolation == QStringLiteral("x4"))
 							  ? InterpolationMode::X4
 							  : InterpolationMode::X2;
-					interpolation_set = true;
-				}
-				if (processing_mode_combo != nullptr && processing_mode_set)
-				{
-					const int index = processing_mode_combo->findData(
-						static_cast<int>(processing_mode));
-					if (index >= 0)
-					{
-						processing_mode_combo->setCurrentIndex(index);
-					}
-				}
-				if (interpolation_combo != nullptr && interpolation_set)
-				{
 					const int index = interpolation_combo->findData(
 						static_cast<int>(interpolation_mode));
 					if (index >= 0)
@@ -1152,6 +1179,9 @@ MainWindow::apply_debug_hooks()
 				if (dump_file.open(QIODevice::WriteOnly | QIODevice::Text))
 				{
 					QTextStream stream(&dump_file);
+					// 当前处理入口（非翻译 token：upscale / interpolate），
+					// 与 RESR_UI_NAV 取值一致，便于验收脚本核对入口语义。
+					stream << "nav=" << nav_token(m_current_nav) << "\n";
 					stream << "kind=" << media_kind_token(settings.m_kind)
 						   << "\n";
 					// 处理方式由 domain 从插帧设置推导（互斥语义的单一来源）
@@ -1286,12 +1316,13 @@ MainWindow::setup_shortcuts()
 	connect(theme_shortcut, &QShortcut::activated, this,
 			[]() { ThemeManager::instance().cycle_mode(); });
 
-	// Ctrl+1..4 切换页面；Esc 从设置 / 关于回到工作台
+	// Ctrl+1..4 切换页面（超分处理 / 插帧处理 / 设置 / 关于）；
+	// Esc 从设置 / 关于回到当前处理入口工作台
 	const QList<QKeySequence> page_keys
 		= { QKeySequence("Ctrl+1"), QKeySequence("Ctrl+2"),
 			QKeySequence("Ctrl+3"), QKeySequence("Ctrl+4") };
 	const QList<QString> page_ids
-		= { NAV_IMAGE, NAV_VIDEO, NAV_SETTINGS, NAV_ABOUT };
+		= { NAV_UPSCALE, NAV_INTERPOLATE, NAV_SETTINGS, NAV_ABOUT };
 	for (int i = 0; i < page_keys.size(); ++i)
 	{
 		QShortcut *shortcut = new QShortcut(page_keys.at(i), this);
@@ -1327,9 +1358,9 @@ MainWindow::setup_shortcuts()
 			{
 				if (m_pages->currentIndex() != PAGE_WORKBENCH)
 				{
+					// 回到当前处理入口（不改变入口 / 媒体类型与参数）
 					show_page(PAGE_WORKBENCH);
-					m_sidebar->set_current(is_video_mode() ? NAV_VIDEO
-														   : NAV_IMAGE);
+					m_sidebar->set_current(m_current_nav);
 				}
 				else
 				{
@@ -1367,29 +1398,67 @@ MainWindow::on_nav_activated(const QString &v_id)
 		m_sidebar->set_current(NAV_ABOUT);
 		return;
 	}
-	if (v_id == NAV_IMAGE || v_id == NAV_VIDEO)
+	if (v_id != NAV_UPSCALE && v_id != NAV_INTERPOLATE)
 	{
-		if (m_workbench_busy)
-		{
-			// 处理中禁止切换图片/视频模式，但**允许从设置/关于页回到工作台**
-			// —— 否则任务控制（暂停/停止）不可达。侧栏高亮按当前模式恢复。
-			if (m_pages->currentIndex() != PAGE_WORKBENCH)
-			{
-				show_page(PAGE_WORKBENCH);
-			}
-			m_sidebar->set_current(m_current_nav);
-			return;
-		}
-		m_function_mode->set_mode((v_id == NAV_VIDEO) ? MediaKind::VIDEO
-													  : MediaKind::IMAGE);
-		show_page(PAGE_WORKBENCH);
-		// 模式未变化时 set_mode 不会触发模式联动，这里显式保证侧栏高亮
-		// 与即将显示的工作台页一致（含从设置 / 关于页按 Ctrl+1/2 的场景）。
-		if (m_sidebar->current_id() != v_id)
-		{
-			m_sidebar->set_current(v_id);
-		}
+		return;
 	}
+	if (m_workbench_busy)
+	{
+		// 处理中禁止切换处理入口（会改变媒体类型 / 处理方式），但**允许从
+		// 设置/关于页回到工作台** —— 否则任务控制（暂停/停止）不可达。
+		// 侧栏高亮按当前入口恢复。
+		if (m_pages->currentIndex() != PAGE_WORKBENCH)
+		{
+			show_page(PAGE_WORKBENCH);
+		}
+		m_sidebar->set_current(m_current_nav);
+		return;
+	}
+	if (m_current_nav != v_id)
+	{
+		// 入口变化：按新入口收敛媒体类型 / 处理方式 / 控件可见性
+		m_current_nav = v_id;
+		apply_workbench_entry();
+	}
+	show_page(PAGE_WORKBENCH);
+	// 入口未变化时也要保证侧栏高亮（含从设置 / 关于页按 Ctrl+1/2 的场景）
+	if (m_sidebar->current_id() != v_id)
+	{
+		m_sidebar->set_current(v_id);
+	}
+}
+
+void
+MainWindow::apply_workbench_entry()
+{
+	const bool interpolate = (m_current_nav == NAV_INTERPOLATE);
+	// 处理方式由入口决定：先同步视频设置卡，后续媒体类型联动会按正确入口
+	// 渲染基本设置卡（插帧页隐藏模型 / 放大倍数）。
+	m_video_settings->set_workbench_entry(
+		interpolate ? VideoProcessingMode::INTERPOLATE
+					: VideoProcessingMode::UPSCALE);
+	// 插帧页强制视频（媒体类型切换隐藏）；超分页恢复页内保存的类型
+	// （图片 / 视频都支持超分）。
+	const MediaKind target_kind
+		= interpolate ? MediaKind::VIDEO : m_upscale_media_kind;
+	m_function_mode->setVisible(!interpolate);
+	if (m_current_media_kind != target_kind)
+	{
+		// set_mode 触发模式联动（保存 / 恢复基本设置、预览 / 高级设置类型）
+		m_function_mode->set_mode(target_kind);
+	}
+	else if (target_kind == MediaKind::VIDEO)
+	{
+		// 媒体类型未变化时 set_mode 不触发联动：显式兜底视频设置卡可见性
+		m_video_settings->set_controls_visible(true);
+		m_video_settings->setVisible(true);
+	}
+	// 媒体类型联动里已按视频设置卡的处理方式渲染；入口为超分页时再兜底
+	// 一次（图片模式 / 视频超分页的模型与倍数必须可见）。
+	m_basic->set_processing_mode(interpolate ? VideoProcessingMode::INTERPOLATE
+											 : VideoProcessingMode::UPSCALE);
+	update_header_for_current_page();
+	update_mode_hint();
 }
 
 void
@@ -1414,8 +1483,8 @@ MainWindow::on_mode_changed_internal(MediaKind v_kind)
 	}
 	m_video_settings->set_controls_visible(video_mode);
 	m_video_settings->setVisible(video_mode);
-	// 处理方式只在视频模式生效：图片模式按超分渲染（恢复模型 / 放大倍数），
-	// 进入视频模式时按视频设置卡当前的处理方式联动插帧模式布局。
+	// 处理方式由入口决定：图片模式恒为超分（恢复模型 / 放大倍数），视频
+	// 模式按入口（超分页 / 插帧页）渲染。
 	if (m_basic != nullptr)
 	{
 		m_basic->set_processing_mode(video_mode
@@ -1428,16 +1497,15 @@ MainWindow::on_mode_changed_internal(MediaKind v_kind)
 	// 视频模式有视频设置卡，收起高级保持三卡平衡。
 	m_advanced->set_expanded(!video_mode);
 
-	m_current_nav = video_mode ? NAV_VIDEO : NAV_IMAGE;
-	// 仅工作台页由模式切换驱动侧栏高亮；设置 / 关于页保持自身选中项
-	// （reset_to_defaults 在设置页触发模式复位时不应跳走侧栏高亮）。
-	if (m_pages->currentIndex() == PAGE_WORKBENCH
-		&& m_sidebar->current_id() != m_current_nav)
-	{
-		m_sidebar->set_current(m_current_nav);
-	}
-
 	m_current_media_kind = v_kind;
+	// 超分处理页记录页内媒体类型，供从插帧页返回时恢复；插帧页强制视频，
+	// 不覆盖超分页保存的类型。
+	if (m_current_nav == NAV_UPSCALE)
+	{
+		m_upscale_media_kind = v_kind;
+	}
+	// 侧栏高亮由入口决定（on_nav_activated / show_page 维护），媒体类型切换
+	// 不再改变导航高亮。
 	update_header_for_current_page();
 	update_mode_hint();
 	update_task_chip();
@@ -1447,9 +1515,9 @@ MainWindow::on_mode_changed_internal(MediaKind v_kind)
 void
 MainWindow::on_processing_mode_changed(VideoProcessingMode v_mode)
 {
-	// 插帧模式不做超分：基本设置卡隐藏 / 禁用模型与放大倍数。处理方式状态
-	// 只保存在视频设置卡（最终映射为 MediaSettings::m_interpolation），这里
-	// 仅把同一枚举转发给基本设置卡渲染。
+	// 插帧模式不做超分：基本设置卡隐藏 / 禁用模型与放大倍数。处理方式由
+	// 侧栏入口决定（最终映射为 MediaSettings::m_interpolation），这里仅把
+	// 同一枚举转发给基本设置卡渲染。
 	if (m_basic != nullptr)
 	{
 		m_basic->set_processing_mode(v_mode);
@@ -1478,17 +1546,31 @@ MainWindow::update_header_for_current_page()
 
 	if (page == PAGE_WORKBENCH)
 	{
+		const bool interpolate = (m_current_nav == NAV_INTERPOLATE);
 		const bool video_mode = is_video_mode();
 		m_header->set_title_level(AppPageHeader::TitleLevel::APP);
-		m_header->set_title(video_mode ? MainWindow::tr("视频处理")
-									   : MainWindow::tr("图片处理"));
-		m_header->set_subtitle(
-			video_mode ? MainWindow::tr("拆帧超分 · 重新编码 · 保留原音轨")
-					   : MainWindow::tr("Real-ESRGAN 图片超分与放大"));
-		m_header->set_leading_icon(video_mode ? QStringLiteral("video")
-											  : QStringLiteral("image"));
+		if (interpolate)
+		{
+			// 插帧处理页：强制视频，副标题说明输出语义（帧率 ×倍数、原分辨率、
+			// 保留原音轨），页内提示补「不做超分 / 先超分再插帧」。
+			m_header->set_title(MainWindow::tr("插帧处理"));
+			m_header->set_subtitle(
+				MainWindow::tr("帧率 ×2/×4 · 原分辨率 · 保留原音轨"));
+			m_header->set_leading_icon(QStringLiteral("film"));
+		}
+		else
+		{
+			// 超分处理页：图片 / 视频都支持超分，副标题按媒体类型动态。
+			m_header->set_title(MainWindow::tr("超分处理"));
+			m_header->set_subtitle(
+				video_mode
+					? MainWindow::tr("视频超分 · 重新编码 · 保留原音轨")
+					: MainWindow::tr("图片超分 · 保持原始构图 · 输出原格式"));
+			m_header->set_leading_icon(video_mode ? QStringLiteral("video")
+												  : QStringLiteral("image"));
+		}
 		m_status_badge->setVisible(true);
-		// 图片模式也需要重置入口（F5 一直有效），避免按钮隐藏而快捷键可触发。
+		// 两个处理页都需要重置入口（F5 一直有效），避免按钮隐藏而快捷键可触发。
 		m_refresh_button->setVisible(true);
 	}
 	else if (page == PAGE_SETTINGS)
@@ -1552,7 +1634,15 @@ MainWindow::update_mode_hint()
 	{
 		return;
 	}
-	// 模式/处理方式已由左侧 tab 表达，这里不再重复；只保留一条简短引导。
+	// 模式 / 处理方式已由侧栏入口与页内媒体类型 tab 表达，这里只保留一条
+	// 简短引导；插帧处理页按视频语义提示（插帧只处理视频）。
+	if (m_current_nav == NAV_INTERPOLATE)
+	{
+		m_mode_hint->setText(is_batch_mode()
+								 ? MainWindow::tr("选择或拖入视频文件夹即可开始")
+								 : MainWindow::tr("选择或拖入视频即可开始"));
+		return;
+	}
 	m_mode_hint->setText(is_batch_mode()
 							 ? MainWindow::tr("选择或拖入文件夹即可开始")
 							 : MainWindow::tr("选择或拖入文件即可开始"));
@@ -1682,8 +1772,8 @@ MainWindow::retranslate_all()
 {
 	// —— 窗口 / 侧栏 ——
 	setWindowTitle(MainWindow::tr("RealESRGAN 媒体处理工具"));
-	m_sidebar->set_item_text(NAV_IMAGE, MainWindow::tr("图片处理"));
-	m_sidebar->set_item_text(NAV_VIDEO, MainWindow::tr("视频处理"));
+	m_sidebar->set_item_text(NAV_UPSCALE, MainWindow::tr("超分处理"));
+	m_sidebar->set_item_text(NAV_INTERPOLATE, MainWindow::tr("插帧处理"));
 	m_sidebar->set_item_text(NAV_SETTINGS, MainWindow::tr("设置"));
 	m_sidebar->set_item_text(NAV_ABOUT, MainWindow::tr("关于"));
 	m_sidebar->retranslate_ui();
@@ -2112,6 +2202,7 @@ MainWindow::reset_to_defaults()
 	m_basic->reset_to_defaults();
 	m_advanced->reset_to_defaults();
 	m_video_settings->reset_to_defaults();
+	m_video_settings->set_workbench_entry(VideoProcessingMode::UPSCALE);
 	m_video_settings->set_controls_visible(false);
 	m_video_settings->setVisible(false);
 	// 处理方式复位为「超分」：基本设置卡恢复模型与放大倍数
@@ -2121,12 +2212,15 @@ MainWindow::reset_to_defaults()
 	m_video_basic.m_image_type = ImageType::ANIME_IMAGE;
 	m_video_basic.m_model_type = ModelType::REAL_ESR_ANIMEVIDEOV3;
 	m_video_basic.m_scale_factor = ScaleFactor::SCALE4X;
-	m_current_nav = NAV_IMAGE;
+	// 入口复位：回到超分处理页 + 图片媒体类型（插帧页参数已在上面回默认）
+	m_upscale_media_kind = MediaKind::IMAGE;
+	m_current_nav = NAV_UPSCALE;
+	m_function_mode->setVisible(true);
 	// 只在工作台页同步导航高亮；在设置页 / 关于页点「恢复默认设置」时
-	// 不能把侧栏选中项跳到「图片处理」而页面还停在设置页。
+	// 不把页面切走（入口状态已复位，返回工作台即为超分处理页）。
 	if (m_pages->currentIndex() == PAGE_WORKBENCH)
 	{
-		m_sidebar->set_current(NAV_IMAGE);
+		m_sidebar->set_current(NAV_UPSCALE);
 	}
 	update_header_for_current_page();
 	update_mode_hint();
@@ -2136,7 +2230,14 @@ MediaSettings
 MainWindow::collect_settings() const
 {
 	MediaSettings settings;
-	settings.m_kind = m_function_mode->media_kind();
+	// 收集语义由侧栏入口决定（MediaSettings 单一来源）：
+	//   超分处理页：m_kind = 页内媒体类型（图片 / 视频），interpolation = OFF；
+	//   插帧处理页：m_kind = VIDEO，interpolation = ×2 / ×4 + 模型 + 阈值。
+	// 插帧页强制视频（页内媒体类型切换隐藏），这里再显式兜底一次，避免任何
+	// 视图状态残留让插帧任务变成图片任务。
+	settings.m_kind = (m_current_nav == NAV_INTERPOLATE)
+						  ? MediaKind::VIDEO
+						  : m_function_mode->media_kind();
 	settings.m_basic = m_basic->collect();
 	settings.m_advanced = m_advanced->collect();
 	settings.m_process_mode = m_process_mode->is_batch_mode()
@@ -2147,7 +2248,8 @@ MainWindow::collect_settings() const
 	// 视频处理方式（超分 / 插帧）是互斥的功能划分，语义由 domain
 	// video_processing_mode() 保证：插帧模式 = m_interpolation 非 OFF（跳过
 	// 超分），超分模式 = OFF；图片模式不支持插帧，恒为超分。
-	// 处理方式只有视频设置卡一处 UI 状态，这里不另造状态，只换算为插帧枚举。
+	// 处理方式由工作台入口决定（超分处理页 = 超分；插帧处理页 = 插帧），
+	// 这里不另造持久化状态，只换算为插帧枚举。
 	settings.m_interpolation.m_mode
 		= (settings.m_kind == MediaKind::VIDEO
 		   && m_video_settings->processing_mode()
