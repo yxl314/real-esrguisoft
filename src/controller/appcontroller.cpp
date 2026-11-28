@@ -488,6 +488,23 @@ AppController::update_engine_path_info()
 			= EngineCatalog::interpolation_unavailable_reason(
 				location.m_bin_directory);
 	}
+	// 逐模型探测插帧可用性：引擎本体可用性保持 m_interpolation_available
+	// 语义（默认模型 rife-v4.6 齐全即视为可选插帧）；模型级不可用只禁用
+	// 对应条目并给出缺失文件原因（UI 回退 v4.6）。
+	for (const InterpolationModel model : all_interpolation_models())
+	{
+		EngineCatalogInfo::InterpolationModelInfo model_info;
+		model_info.m_model = model;
+		model_info.m_available = EngineCatalog::interpolation_available(
+			location.m_bin_directory, model);
+		if (!model_info.m_available)
+		{
+			model_info.m_reason
+				= EngineCatalog::interpolation_unavailable_reason(
+					location.m_bin_directory, model);
+		}
+		catalog.m_interpolation_models.append(model_info);
+	}
 	if (!usable_names.isEmpty())
 	{
 		status += tr("；可用引擎：%1")
@@ -925,9 +942,11 @@ AppController::validate_start_request(const MediaSettings &v_settings,
 		= video_processing_mode(v_settings);
 	if (processing_mode == VideoProcessingMode::INTERPOLATE)
 	{
-		// 插帧模式不做超分：只校验 RIFE 插帧引擎与模型目录，不要求超分模型
+		// 插帧模式不做超分：只校验 RIFE 插帧引擎与所选模型的必需权重文件，
+		// 不要求超分模型。错误信息包含模型名与缺失文件（EngineCatalog）。
 		const QString interpolation_reason
-			= EngineCatalog::interpolation_unavailable_reason(bin_directory);
+			= EngineCatalog::interpolation_unavailable_reason(
+				bin_directory, v_settings.m_interpolation.m_model);
 		if (!interpolation_reason.isEmpty())
 		{
 			*v_error = tr("已选择「处理方式：插帧」（帧率 ×%1），"

@@ -612,10 +612,131 @@ interpolation_multiplier(InterpolationMode v_mode)
 	return 1;
 }
 
-QString
-interpolation_model_directory()
+// ---------------------------------------------------------------------------
+// 插帧模型描述表（RIFE：v4.6 / anime / HD / UHD）
+// ---------------------------------------------------------------------------
+namespace
 {
+
+// 模型必需权重文件（相对模型目录）：rife-v4.6 只有 flownet；anime / HD / UHD
+// 为三网络结构（flownet + contextnet + fusionnet），每个网络各 .param + .bin。
+QStringList
+interpolation_model_required_files(InterpolationModel v_model)
+{
+	switch (v_model)
+	{
+		case InterpolationModel::RIFE_V46:
+			return { QStringLiteral("flownet.param"),
+					 QStringLiteral("flownet.bin") };
+		case InterpolationModel::RIFE_ANIME:
+		case InterpolationModel::RIFE_HD:
+		case InterpolationModel::RIFE_UHD:
+			return { QStringLiteral("flownet.param"),
+					 QStringLiteral("flownet.bin"),
+					 QStringLiteral("contextnet.param"),
+					 QStringLiteral("contextnet.bin"),
+					 QStringLiteral("fusionnet.param"),
+					 QStringLiteral("fusionnet.bin") };
+	}
+	return { QStringLiteral("flownet.param"), QStringLiteral("flownet.bin") };
+}
+
+} // namespace
+
+QList<InterpolationModel>
+all_interpolation_models()
+{
+	// 顺序即 UI 顺序：默认模型 v4.6 置顶
+	return { InterpolationModel::RIFE_V46, InterpolationModel::RIFE_ANIME,
+			 InterpolationModel::RIFE_HD, InterpolationModel::RIFE_UHD };
+}
+
+InterpolationModelDescriptor
+interpolation_model_descriptor(InterpolationModel v_model)
+{
+	// 默认值即 RIFE_V46 描述：越界 / 未知枚举回退默认模型（与
+	// model_descriptor() 的未知枚举回退风格一致）。
+	InterpolationModelDescriptor descriptor;
+	descriptor.m_model = InterpolationModel::RIFE_V46;
+	descriptor.m_directory = QStringLiteral("rife-v4.6");
+	descriptor.m_required_files
+		= interpolation_model_required_files(InterpolationModel::RIFE_V46);
+	descriptor.m_display_name
+		= QCoreApplication::translate("MediaSettings", "RIFE v4.6（通用）");
+	switch (v_model)
+	{
+		case InterpolationModel::RIFE_V46:
+			break;
+		case InterpolationModel::RIFE_ANIME:
+			descriptor.m_model = InterpolationModel::RIFE_ANIME;
+			descriptor.m_directory = QStringLiteral("rife-anime");
+			descriptor.m_required_files = interpolation_model_required_files(
+				InterpolationModel::RIFE_ANIME);
+			descriptor.m_display_name = QCoreApplication::translate(
+				"MediaSettings", "RIFE Anime（动漫）");
+			break;
+		case InterpolationModel::RIFE_HD:
+			descriptor.m_model = InterpolationModel::RIFE_HD;
+			descriptor.m_directory = QStringLiteral("rife-HD");
+			descriptor.m_required_files = interpolation_model_required_files(
+				InterpolationModel::RIFE_HD);
+			descriptor.m_display_name = QCoreApplication::translate(
+				"MediaSettings", "RIFE HD（高清）");
+			break;
+		case InterpolationModel::RIFE_UHD:
+			descriptor.m_model = InterpolationModel::RIFE_UHD;
+			descriptor.m_directory = QStringLiteral("rife-UHD");
+			descriptor.m_required_files = interpolation_model_required_files(
+				InterpolationModel::RIFE_UHD);
+			descriptor.m_display_name = QCoreApplication::translate(
+				"MediaSettings", "RIFE UHD（超高清）");
+			break;
+	}
+	return descriptor;
+}
+
+QString
+interpolation_model_to_token(InterpolationModel v_model)
+{
+	switch (v_model)
+	{
+		case InterpolationModel::RIFE_V46:
+			return QStringLiteral("rife-v4.6");
+		case InterpolationModel::RIFE_ANIME:
+			return QStringLiteral("rife-anime");
+		case InterpolationModel::RIFE_HD:
+			return QStringLiteral("rife-hd");
+		case InterpolationModel::RIFE_UHD:
+			return QStringLiteral("rife-uhd");
+	}
 	return QStringLiteral("rife-v4.6");
+}
+
+InterpolationModel
+interpolation_model_from_token(const QString &v_str)
+{
+	// 大小写不敏感 + 去空白；未知 token 回退默认模型（避免脏配置把插帧
+	// 意外切到不存在的模型目录）。
+	const QString text = v_str.trimmed().toLower();
+	if (text == QStringLiteral("rife-anime"))
+	{
+		return InterpolationModel::RIFE_ANIME;
+	}
+	if (text == QStringLiteral("rife-hd"))
+	{
+		return InterpolationModel::RIFE_HD;
+	}
+	if (text == QStringLiteral("rife-uhd"))
+	{
+		return InterpolationModel::RIFE_UHD;
+	}
+	return InterpolationModel::RIFE_V46;
+}
+
+QString
+interpolation_model_directory(InterpolationModel v_model)
+{
+	return interpolation_model_descriptor(v_model).m_directory;
 }
 
 double

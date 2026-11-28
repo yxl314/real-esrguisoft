@@ -40,9 +40,21 @@ struct EngineCatalogInfo
 	};
 	QList<EngineReason> m_unavailable_engine_reasons;
 
-	// RIFE 插帧引擎可用性；不可用时给出可读原因
+	// RIFE 插帧引擎可用性；不可用时给出可读原因。
+	// 语义保持为「RIFE 引擎本体可用」（含默认模型 rife-v4.6 权重齐全），供现有
+	// 「插帧选项是否可选」判断；模型级不可用见 m_interpolation_models，只禁用
+	// 对应模型条目。
 	bool m_interpolation_available = false;
 	QString m_interpolation_unavailable_reason;
+
+	// 每个插帧模型的可用性（顺序即 UI 顺序；不可用时原因含模型名与缺失文件）
+	struct InterpolationModelInfo
+	{
+		InterpolationModel m_model = InterpolationModel::RIFE_V46;
+		bool m_available = false;
+		QString m_reason;
+	};
+	QList<InterpolationModelInfo> m_interpolation_models;
 };
 
 #endif // ENGINECATALOGINFO_H

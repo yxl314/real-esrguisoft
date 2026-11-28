@@ -40,7 +40,7 @@ class FrameInterpolator
 	{
 		QString m_input_dir;	// 输入 PNG 序列目录（frame00000001.png ...）
 		QString m_output_dir;	// 输出 PNG 序列目录（必须已存在或可创建）
-		QString m_model_dir;	// bin/rife/rife-v4.6
+		QString m_model_dir;	// bin/rife/<所选插帧模型目录>（rife-v4.6 等）
 		QString m_thread_count; // load:proc:save
 		GPUDevice m_gpu_device = GPUDevice::AUTO;
 		bool m_tta = false;

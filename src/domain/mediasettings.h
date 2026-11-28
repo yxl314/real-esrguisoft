@@ -84,6 +84,17 @@ enum class InterpolationMode
 	X4	 // 帧率 ×4
 };
 
+// 视频插帧模型（RIFE ncnn-vulkan 的模型目录）：不同模型对不同素材类型
+// （通用 / 动漫 / 高清 / 超高清）效果不同；必需权重文件由
+// interpolation_model_descriptor() 的静态表描述。
+enum class InterpolationModel
+{
+	RIFE_V46,	// rife-v4.6（通用，默认）
+	RIFE_ANIME, // rife-anime（动漫）
+	RIFE_HD,	// rife-HD（高清）
+	RIFE_UHD	// rife-UHD（超高清）
+};
+
 // 视频处理方式：超分与插帧**互斥**（一次任务只做其中一种，避免叠加产生不可预测
 // 行为；与 video2x 的功能划分一致）。
 //   - UPSCALE：插帧关闭 → 走超分链路（拆帧 → 超分 → 编码）；
@@ -102,6 +113,8 @@ struct InterpolationSettings
 	// 转场阈值（场景切换检测）：0 = 关闭；有效范围 [0.0, 1.0]；仅在插帧模式
 	// 生效。跨场景不做插值（保持前一原始帧），避免鬼影 / 混合帧。
 	double m_scene_threshold = 0.0;
+	// 插帧模型：默认 rife-v4.6（通用）；仅插帧模式生效。
+	InterpolationModel m_model = InterpolationModel::RIFE_V46;
 };
 
 // 放大倍数枚举
@@ -299,9 +312,34 @@ InterpolationMode
 string_to_interpolation_mode(const QString &v_str);
 int
 interpolation_multiplier(InterpolationMode v_mode);
-// 插帧引擎（rife）的模型目录名（相对 bin/rife/，默认 rife-v4.6）
+
+// ---------------------------------------------------------------------------
+// 插帧模型描述表（RIFE：v4.6 / anime / HD / UHD）
+// ---------------------------------------------------------------------------
+// 模型静态描述：模型目录（相对 bin/rife/）、必需权重文件（相对模型目录）与
+// 已翻译展示名。UI 只从这张表渲染，避免在视图 / 基础设施层各写一份 switch。
+struct InterpolationModelDescriptor
+{
+	InterpolationModel m_model = InterpolationModel::RIFE_V46;
+	QString m_directory;		  // "rife-v4.6" / "rife-anime" / ...
+	QStringList m_required_files; // {"flownet.param", "flownet.bin", ...}
+	QString m_display_name;		  // 已翻译展示名（tr）
+};
+
+// 全部插帧模型（顺序即 UI 顺序，默认 v4.6 置顶）
+QList<InterpolationModel>
+all_interpolation_models();
+// 插帧模型静态描述（越界 / 未知枚举回退 RIFE_V46）
+InterpolationModelDescriptor
+interpolation_model_descriptor(InterpolationModel v_model);
+// 插帧模型 <-> 非翻译 token（rife-v4.6 / rife-anime / rife-hd / rife-uhd）
 QString
-interpolation_model_directory();
+interpolation_model_to_token(InterpolationModel v_model);
+InterpolationModel
+interpolation_model_from_token(const QString &v_str);
+// 插帧模型目录名（相对 bin/rife/，如 rife-v4.6 / rife-anime）
+QString
+interpolation_model_directory(InterpolationModel v_model);
 
 // 转场阈值（场景切换检测，仅插帧模式生效）：
 //   - clamp_scene_threshold()：非有限值 / 越界回退 / clamp 到 [0, 1]；

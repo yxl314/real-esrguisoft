@@ -21,6 +21,7 @@
 
 #include "card_widget.h"
 
+#include "enginecataloginfo.h"
 #include "mediasettings.h"
 
 class ActionButton;
@@ -46,6 +47,10 @@ class VideoSettingsGroup : public CardWidget
 	// 插帧设置：超分模式恒为 OFF；插帧模式为 X2 / X4（默认 X2）
 	InterpolationMode
 	interpolation() const;
+	// 插帧模型：默认 rife-v4.6（通用）；仅插帧模式生效。选中模型不可用时
+	// 回退默认模型（v4.6 也不可用时由引擎不可用逻辑整体禁用插帧）。
+	InterpolationModel
+	interpolation_model() const;
 	// 转场阈值（场景切换检测）：0.00 = 关闭（默认）；仅插帧模式生效。
 	// 返回控件当前值（已 clamp 到 [0, 1]），是否生效由 collect_settings 按
 	// 处理方式统一判定。
@@ -60,6 +65,11 @@ class VideoSettingsGroup : public CardWidget
 	// 不可用时禁用「插帧」选项、回退超分并显示安装 / 权重缺失原因。
 	void
 	set_interpolation_availability(bool v_available, const QString &v_reason);
+	// 每个插帧模型的可用性（控制器探测 bin 目录后下发；顺序即 UI 顺序）：
+	// 不可用条目禁用并在条目 tooltip 给出缺失原因；默认/回退 v4.6。
+	void
+	set_interpolation_models(
+		const QList<EngineCatalogInfo::InterpolationModelInfo> &v_models);
 
 	// 语言切换：重设卡片标题 / 标签 / 提示 / 组合框条目与 tooltip
 	void
@@ -88,6 +98,13 @@ class VideoSettingsGroup : public CardWidget
 	rebuild_quality_items(VideoQuality v_select);
 	void
 	rebuild_interpolation_items(InterpolationMode v_select);
+	// 重建「插帧模型」条目：不可用条目禁用 + tooltip 原因；选中不可用模型
+	// 时回退 v4.6（v4.6 也不可用时选第一个可用条目，全部不可用则保持默认）。
+	void
+	rebuild_interpolation_model_items(InterpolationModel v_select);
+	// 模型不可用原因（空 = 可用 / 未下发）：来自控制器下发的模型可用性列表。
+	QString
+	interpolation_model_unavailable_reason(InterpolationModel v_model) const;
 	// 处理方式 / 图片模式 / 引擎可用性共同决定各行的可见与可用状态
 	void
 	refresh_processing_mode_visibility();
@@ -103,11 +120,13 @@ class VideoSettingsGroup : public CardWidget
 	LabeledWidget *m_encoding_row;
 	LabeledWidget *m_quality_row;
 	LabeledWidget *m_interpolation_row;
+	LabeledWidget *m_interpolation_model_row;
 	LabeledWidget *m_scene_threshold_row;
 	QComboBox *m_processing_mode_combo;
 	QComboBox *m_encoding_combo;
 	QComboBox *m_quality_combo;
 	QComboBox *m_interpolation_combo;
+	QComboBox *m_interpolation_model_combo;
 	QDoubleSpinBox *m_scene_threshold_spin;
 	HintLabel *m_image_mode_hint;
 	HintLabel *m_interpolation_hint;
@@ -117,6 +136,8 @@ class VideoSettingsGroup : public CardWidget
 	bool m_interpolation_available = true;
 	// RIFE 不可用原因（EngineCatalog 提供，空 = 可用 / 未知）
 	QString m_interpolation_reason;
+	// 每个插帧模型的可用性（控制器下发；空 = 未探测，按全部可用处理）
+	QList<EngineCatalogInfo::InterpolationModelInfo> m_interpolation_models;
 };
 
 #endif // VIDEOSETTINGSGROUP_H

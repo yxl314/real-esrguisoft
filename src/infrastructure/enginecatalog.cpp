@@ -114,7 +114,8 @@ interpolation_models_root(const QString &v_bin_dir)
 }
 
 QString
-interpolation_unavailable_reason(const QString &v_bin_dir)
+interpolation_unavailable_reason(const QString &v_bin_dir,
+								 InterpolationModel v_model)
 {
 	if (v_bin_dir.isEmpty())
 	{
@@ -129,25 +130,45 @@ interpolation_unavailable_reason(const QString &v_bin_dir)
 			.arg(executable);
 	}
 
+	// 模型目录 + 必需权重文件：清单来自 domain 描述表，不在本层重复维护。
+	const InterpolationModelDescriptor descriptor
+		= interpolation_model_descriptor(v_model);
 	const QString models_root = interpolation_models_root(v_bin_dir);
 	const QString model_dir
-		= QDir(models_root).filePath(interpolation_model_directory());
+		= QDir(models_root).filePath(descriptor.m_directory);
 	if (!QFileInfo(model_dir).isDir())
 	{
 		return QCoreApplication::translate("EngineCatalog",
-										   "RIFE 模型目录缺失：%1")
-			.arg(model_dir);
+										   "RIFE 模型目录缺失（%1）：%2")
+			.arg(descriptor.m_display_name, model_dir);
 	}
-	const QString missing = first_missing_weight(
-		{ QDir(model_dir).filePath(QStringLiteral("flownet.param")),
-		  QDir(model_dir).filePath(QStringLiteral("flownet.bin")) });
+	QStringList weight_paths;
+	for (const QString &file_name : descriptor.m_required_files)
+	{
+		weight_paths.append(QDir(model_dir).filePath(file_name));
+	}
+	const QString missing = first_missing_weight(weight_paths);
 	if (!missing.isEmpty())
 	{
 		return QCoreApplication::translate("EngineCatalog",
-										   "RIFE 模型权重文件缺失：%1")
-			.arg(missing);
+										   "RIFE 模型权重文件缺失（%1）：%2")
+			.arg(descriptor.m_display_name, missing);
 	}
 	return QString();
+}
+
+bool
+interpolation_available(const QString &v_bin_dir, InterpolationModel v_model)
+{
+	return interpolation_unavailable_reason(v_bin_dir, v_model).isEmpty();
+}
+
+QString
+interpolation_unavailable_reason(const QString &v_bin_dir)
+{
+	// 旧无参接口：默认模型（rife-v4.6）的薄封装，保持单一实现。
+	return interpolation_unavailable_reason(v_bin_dir,
+											InterpolationModel::RIFE_V46);
 }
 
 bool

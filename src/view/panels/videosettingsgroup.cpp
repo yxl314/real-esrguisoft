@@ -26,6 +26,9 @@ const int K_PROCESSING_MODE_WIDTH = 128;
 const int K_INTERPOLATION_WIDTH = 128;
 // 转场阈值：两位小数 + 上下箭头，96px 足够显示「0.00」；与编码质量同宽。
 const int K_SCENE_THRESHOLD_WIDTH = 96;
+// 插帧模型展示名（RIFE v4.6（通用）/ RIFE Anime（动漫））较长：与基本设置卡
+// 的模型下拉（190px）协调，取 168px 保证中文全显示、英文不省略。
+const int K_INTERPOLATION_MODEL_WIDTH = 168;
 
 template <typename T>
 T
@@ -82,11 +85,12 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 									 this)),
 	  m_processing_mode_row(nullptr), m_encoding_row(nullptr),
 	  m_quality_row(nullptr), m_interpolation_row(nullptr),
-	  m_scene_threshold_row(nullptr),
+	  m_interpolation_model_row(nullptr), m_scene_threshold_row(nullptr),
 	  m_processing_mode_combo(new QComboBox(this)),
 	  m_encoding_combo(new QComboBox(this)),
 	  m_quality_combo(new QComboBox(this)),
 	  m_interpolation_combo(new QComboBox(this)),
+	  m_interpolation_model_combo(new QComboBox(this)),
 	  m_scene_threshold_spin(new QDoubleSpinBox(this)),
 	  m_image_mode_hint(new HintLabel(
 		  VideoSettingsGroup::tr("切换到视频处理后可设置编码与质量"), this)),
@@ -145,17 +149,26 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 											m_interpolation_combo, this);
 	body_layout()->addWidget(m_interpolation_row);
 
+	// —— 插帧模型：v4.6 / anime / HD / UHD（默认 v4.6；仅插帧模式展示）——
+	rebuild_interpolation_model_items(InterpolationModel::RIFE_V46);
+	m_interpolation_model_combo->setObjectName(
+		QStringLiteral("interpolationModelCombo"));
+	m_interpolation_model_combo->setFixedWidth(K_INTERPOLATION_MODEL_WIDTH);
+	m_interpolation_model_combo->setFixedHeight(K_CONTROL_HEIGHT);
+	m_interpolation_model_row = new LabeledWidget(
+		VideoSettingsGroup::tr("插帧模型"), m_interpolation_model_combo, this);
+	body_layout()->addWidget(m_interpolation_model_row);
+
 	// —— 转场阈值：场景切换检测（0.00 = 关闭，仅插帧模式展示）——
-	m_scene_threshold_spin->setObjectName(
-		QStringLiteral("sceneThresholdSpin"));
+	m_scene_threshold_spin->setObjectName(QStringLiteral("sceneThresholdSpin"));
 	m_scene_threshold_spin->setRange(0.0, 1.0);
 	m_scene_threshold_spin->setSingleStep(0.05);
 	m_scene_threshold_spin->setDecimals(2);
 	m_scene_threshold_spin->setValue(0.0);
 	m_scene_threshold_spin->setFixedWidth(K_SCENE_THRESHOLD_WIDTH);
 	m_scene_threshold_spin->setFixedHeight(K_CONTROL_HEIGHT);
-	m_scene_threshold_row = new LabeledWidget(VideoSettingsGroup::tr("转场阈值"),
-											  m_scene_threshold_spin, this);
+	m_scene_threshold_row = new LabeledWidget(
+		VideoSettingsGroup::tr("转场阈值"), m_scene_threshold_spin, this);
 	body_layout()->addWidget(m_scene_threshold_row);
 
 	// 插帧输出语义（输出帧率 = 原帧率 × 倍数，分辨率不变、不做超分）
@@ -223,6 +236,20 @@ VideoSettingsGroup::scene_threshold() const
 	return clamp_scene_threshold(m_scene_threshold_spin->value());
 }
 
+InterpolationModel
+VideoSettingsGroup::interpolation_model() const
+{
+	const InterpolationModel selected = combo_enum_value(
+		m_interpolation_model_combo, InterpolationModel::RIFE_V46);
+	// 选中模型不可用（控制器下发）→ 回退默认 v4.6；v4.6 也不可用时保持
+	// v4.6（此时引擎不可用逻辑已整体禁用插帧，不会真正下发任务）。
+	if (!interpolation_model_unavailable_reason(selected).isEmpty())
+	{
+		return InterpolationModel::RIFE_V46;
+	}
+	return selected;
+}
+
 void
 VideoSettingsGroup::set_controls_visible(bool v_visible)
 {
@@ -259,14 +286,26 @@ VideoSettingsGroup::set_interpolation_availability(bool v_available,
 }
 
 void
+VideoSettingsGroup::set_interpolation_models(
+	const QList<EngineCatalogInfo::InterpolationModelInfo> &v_models)
+{
+	const InterpolationModel previous = interpolation_model();
+	m_interpolation_models = v_models;
+	// 重建条目（禁用不可用模型 + tooltip 原因），并保留 / 回退当前选择。
+	rebuild_interpolation_model_items(previous);
+	refresh_processing_mode_visibility();
+}
+
+void
 VideoSettingsGroup::reset_to_defaults()
 {
 	select_combo_enum(m_encoding_combo, VideoEncoding::H264);
 	select_combo_enum(m_quality_combo, VideoQuality::BALANCED);
 	// 处理方式回到「超分」；帧率倍数回到默认 ×2（供下次切到插帧模式使用），
-	// 转场阈值归零（默认关闭）。
+	// 插帧模型回到默认 v4.6，转场阈值归零（默认关闭）。
 	select_combo_enum(m_processing_mode_combo, VideoProcessingMode::UPSCALE);
 	select_combo_enum(m_interpolation_combo, InterpolationMode::X2);
+	rebuild_interpolation_model_items(InterpolationModel::RIFE_V46);
 	m_scene_threshold_spin->setValue(0.0);
 	refresh_processing_mode_visibility();
 }
@@ -286,9 +325,14 @@ VideoSettingsGroup::refresh_processing_mode_visibility()
 		  && processing_mode() == VideoProcessingMode::INTERPOLATE;
 	m_interpolation_row->setVisible(interpolate);
 	m_interpolation_combo->setEnabled(interpolate && m_interpolation_available);
+	// 插帧模型仅在插帧模式展示；模型级不可用只禁用对应条目（见 rebuild）。
+	m_interpolation_model_row->setVisible(interpolate);
+	m_interpolation_model_combo->setEnabled(interpolate
+											&& m_interpolation_available);
 	// 转场阈值（场景切换检测）仅在插帧模式展示；图片 / 超分模式隐藏。
 	m_scene_threshold_row->setVisible(interpolate);
-	m_scene_threshold_spin->setEnabled(interpolate && m_interpolation_available);
+	m_scene_threshold_spin->setEnabled(interpolate
+									   && m_interpolation_available);
 
 	// 「插帧」选项不可用的原因（视频模式常驻；图片模式由整卡隐藏说明）
 	m_interpolation_install_hint->setVisible(m_controls_visible
@@ -428,6 +472,77 @@ VideoSettingsGroup::rebuild_interpolation_items(InterpolationMode v_select)
 }
 
 void
+VideoSettingsGroup::rebuild_interpolation_model_items(
+	InterpolationModel v_select)
+{
+	const QSignalBlocker blocker(m_interpolation_model_combo);
+	m_interpolation_model_combo->clear();
+	// 枚举顺序即 UI 顺序（默认模型 v4.6 置顶）：条目 userData 承载枚举，
+	// 展示名来自 domain 描述表（tr），不可用条目禁用并写缺失原因 tooltip。
+	for (const InterpolationModel model : all_interpolation_models())
+	{
+		const InterpolationModelDescriptor descriptor
+			= interpolation_model_descriptor(model);
+		m_interpolation_model_combo->addItem(descriptor.m_display_name,
+											 static_cast<int>(model));
+		const QString reason = interpolation_model_unavailable_reason(model);
+		if (!reason.isEmpty())
+		{
+			const int index = m_interpolation_model_combo->count() - 1;
+			disable_combo_item(m_interpolation_model_combo, index);
+			m_interpolation_model_combo->setItemData(index, reason,
+													 Qt::ToolTipRole);
+		}
+	}
+
+	// 选择与回退：请求值可用 → 保留；否则回退默认 v4.6；v4.6 也不可用时
+	// 选第一个可用条目；全部不可用则保持 v4.6（引擎不可用逻辑会整体禁用）。
+	InterpolationModel target = v_select;
+	if (!interpolation_model_unavailable_reason(target).isEmpty())
+	{
+		target = InterpolationModel::RIFE_V46;
+	}
+	if (!interpolation_model_unavailable_reason(target).isEmpty())
+	{
+		for (const InterpolationModel model : all_interpolation_models())
+		{
+			if (interpolation_model_unavailable_reason(model).isEmpty())
+			{
+				target = model;
+				break;
+			}
+		}
+	}
+	select_combo_enum(m_interpolation_model_combo, target);
+	if (m_interpolation_model_combo->currentIndex() < 0)
+	{
+		m_interpolation_model_combo->setCurrentIndex(0);
+	}
+}
+
+QString
+VideoSettingsGroup::interpolation_model_unavailable_reason(
+	InterpolationModel v_model) const
+{
+	for (const EngineCatalogInfo::InterpolationModelInfo &info :
+		 m_interpolation_models)
+	{
+		if (info.m_model == v_model)
+		{
+			if (info.m_available)
+			{
+				return QString();
+			}
+			return info.m_reason.isEmpty()
+					   ? VideoSettingsGroup::tr("该插帧模型不可用")
+					   : info.m_reason;
+		}
+	}
+	// 控制器尚未下发探测结果：按可用处理（启动瞬间不误禁用条目）。
+	return QString();
+}
+
+void
 VideoSettingsGroup::update_tooltips()
 {
 	m_processing_mode_combo->setToolTip(VideoSettingsGroup::tr(
@@ -443,6 +558,9 @@ VideoSettingsGroup::update_tooltips()
 	m_interpolation_combo->setToolTip(VideoSettingsGroup::tr(
 		"插帧设置：帧率 ×2 / 帧率 ×4。\n"
 		"输出帧率 = 原帧率 × 倍数，分辨率不变，不做超分。"));
+	m_interpolation_model_combo->setToolTip(VideoSettingsGroup::tr(
+		"插帧模型：通用（v4.6）/ 动漫（anime）/ 高清（HD）/ 超高清（UHD）。\n"
+		"不可用条目已禁用，悬停可查看缺失的模型文件。"));
 	m_scene_threshold_spin->setToolTip(VideoSettingsGroup::tr(
 		"转场阈值（场景切换检测）：0.00 = 关闭（默认）。\n"
 		"推荐 0.30～0.40；值越大命中越少。\n"
@@ -454,8 +572,11 @@ void
 VideoSettingsGroup::update_label_widths()
 {
 	int width = LabeledWidget::default_label_width();
-	const LabeledWidget *rows[] = { m_processing_mode_row, m_encoding_row,
-									m_quality_row, m_interpolation_row,
+	const LabeledWidget *rows[] = { m_processing_mode_row,
+									m_encoding_row,
+									m_quality_row,
+									m_interpolation_row,
+									m_interpolation_model_row,
 									m_scene_threshold_row };
 	for (const LabeledWidget *row : rows)
 	{
@@ -464,9 +585,10 @@ VideoSettingsGroup::update_label_widths()
 			width = qMax(width, row->measure_label_width(row->label()->text()));
 		}
 	}
-	for (LabeledWidget *row : { m_processing_mode_row, m_encoding_row,
-								m_quality_row, m_interpolation_row,
-								m_scene_threshold_row })
+	for (LabeledWidget *row :
+		 { m_processing_mode_row, m_encoding_row, m_quality_row,
+		   m_interpolation_row, m_interpolation_model_row,
+		   m_scene_threshold_row })
 	{
 		if (row != nullptr)
 		{
@@ -483,6 +605,7 @@ VideoSettingsGroup::retranslate_ui()
 	m_encoding_row->set_label(VideoSettingsGroup::tr("编码格式"));
 	m_quality_row->set_label(VideoSettingsGroup::tr("编码质量"));
 	m_interpolation_row->set_label(VideoSettingsGroup::tr("插帧设置"));
+	m_interpolation_model_row->set_label(VideoSettingsGroup::tr("插帧模型"));
 	m_scene_threshold_row->set_label(VideoSettingsGroup::tr("转场阈值"));
 	m_image_mode_hint->setText(
 		VideoSettingsGroup::tr("切换到视频处理后可设置编码与质量"));
@@ -496,10 +619,14 @@ VideoSettingsGroup::retranslate_ui()
 		= combo_enum_value(m_quality_combo, VideoQuality::BALANCED);
 	const InterpolationMode interpolation_mode
 		= combo_enum_value(m_interpolation_combo, InterpolationMode::X2);
+	const InterpolationModel interpolation_model_value = interpolation_model();
 	rebuild_processing_mode_items(processing_mode_value);
 	rebuild_encoding_items(encoding);
 	rebuild_quality_items(quality);
 	rebuild_interpolation_items(interpolation_mode);
+	// 重建模型条目：展示名来自 domain 描述表（tr），语言切换后需刷新文本；
+	// 不可用状态 / tooltip 原因来自控制器下发的列表，rebuild 内保留。
+	rebuild_interpolation_model_items(interpolation_model_value);
 
 	// 引擎不可用时重建会回退超分：同步通知主窗口联动基本设置卡
 	if (processing_mode_value != processing_mode())

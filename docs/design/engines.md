@@ -25,7 +25,7 @@ bin/
   realcugan/    realcugan-ncnn-vulkan.exe   models-se/ models-pro/ models-nose/
   waifu2x/      waifu2x-ncnn-vulkan.exe     models-cunet/ models-upconv_*/ ...
   realsr/       realsr-ncnn-vulkan.exe      models-DF2K/ models-DF2K_JPEG/
-  rife/         rife-ncnn-vulkan.exe        rife-v4.6/ rife-v4/ ...
+  rife/         rife-ncnn-vulkan.exe        rife-v4.6/ rife-anime/ rife-HD/ rife-UHD/
 ```
 
 - `bin/realesrgan/` 随仓库提供；`bin/rife|realcugan|waifu2x|realsr/` **不入库**
@@ -84,7 +84,7 @@ tools/fetch-engines.sh --engine rife --check-only
 
 | 引擎 | 必需文件（相对 `bin/<family>/`） |
 | --- | --- |
-| rife | `rife-ncnn-vulkan[.exe]`、`rife-v4.6/flownet.param`、`rife-v4.6/flownet.bin` |
+| rife | `rife-ncnn-vulkan[.exe]`、`rife-v4.6/flownet.param`、`rife-v4.6/flownet.bin`（默认模型；`rife-anime` / `rife-HD` / `rife-UHD` 另需 `contextnet` / `fusionnet` 权重） |
 | realcugan | `realcugan-ncnn-vulkan[.exe]`、`models-se/up{2,3,4}x-no-denoise.{param,bin}`、`models-pro/up{2,3}x-no-denoise.{param,bin}` |
 | waifu2x | `waifu2x-ncnn-vulkan[.exe]`、`models-cunet/noise0_scale2.0x_model.{param,bin}` |
 | realsr | `realsr-ncnn-vulkan[.exe]`、`models-DF2K/x4.{param,bin}` |
@@ -145,7 +145,7 @@ RIFE 插帧参数（`ExeCommand::interpolate_arguments()`）：
 | Real-CUGAN | `up{scale}x-{降噪段}`（-1 conservative / 0 no-denoise / n denoise{n}x） | `up2x-no-denoise` |
 | waifu2x | 1 倍 `noise{n}_model`；>1 倍 `noise{n}_scale{scale}.0x_model` | `noise0_scale2.0x_model` |
 | RealSR | `x{scale}` | `x4` |
-| RIFE | `flownet`（位于 `rife-v4.6/`） | `flownet.param` |
+| RIFE | `flownet`（`rife-v4.6/`）；anime / HD / UHD 为三网络 `flownet` + `contextnet` + `fusionnet` | `flownet.param` |
 
 模型目录由模型表 `m_model_directory` 描述（`ExeCommand::models_directory(bin, model)`）。
 
@@ -164,8 +164,9 @@ RIFE 插帧参数（`ExeCommand::interpolate_arguments()`）：
 | `model_scale_available(bin, model, scale)` | 该倍数权重齐全（UI 按倍数过滤缩放选项时逐个调用） |
 | `model_unavailable_reason(bin, model, [scale])` | 不可用原因（引擎未安装 / 模型目录缺失 / 权重文件缺失，含具体路径） |
 | `engine_unavailable_reason(bin, family)` | 引擎族不可用原因（未安装 / 该族没有任何完整模型） |
-| `interpolation_available(bin)` | RIFE 可用：可执行文件 + `rife-v4.6/flownet.{param,bin}` 齐全 |
-| `interpolation_unavailable_reason(bin)` | RIFE 缺失原因（空 = 可用） |
+| `interpolation_available(bin, model)` | 指定插帧模型可用：可执行文件 + 该模型目录与必需权重齐全 |
+| `interpolation_unavailable_reason(bin, model)` | 指定模型缺失原因（含模型名与缺失文件；空 = 可用） |
+| `interpolation_available(bin)` / `interpolation_unavailable_reason(bin)` | 默认模型 `rife-v4.6` 的薄封装（旧接口） |
 
 判定规则：
 
@@ -173,7 +174,9 @@ RIFE 插帧参数（`ExeCommand::interpolate_arguments()`）：
 - **模型可用** = 引擎可用 + 模型目录存在 + 该模型**默认倍数**的
   `.param` 与 `.bin` 都存在且非空（0 字节残缺下载不算安装完整）。
 - **某倍数可用** = 该倍数权重齐全；只有默认倍数齐全时模型整体才算可用。
-- **RIFE 可用** = 可执行文件 + 默认插帧模型权重齐全。
+- **RIFE 模型可用** = 可执行文件 + 该模型目录存在 + 该模型必需权重文件齐全
+  （`rife-v4.6` 需 `flownet.{param,bin}`；`rife-anime` / `rife-HD` /
+  `rife-UHD` 还需 `contextnet.{param,bin}`、`fusionnet.{param,bin}`）。
 
 ---
 
@@ -261,5 +264,7 @@ ctest --test-dir build-engine -R 'resr_engine_tests|resr_tests' --output-on-fail
   降噪档位选择，应在模型表 / 设置页扩展，而不是在参数层硬编码。
 - waifu2x 引擎本身支持 1/2/4/8/16/32 倍，但随包模型只有 1 倍与 2 倍权重，
   本项目只暴露 2 倍；扩展需同时补模型权重与模型表。
-- RIFE 默认模型目录固定 `rife-v4.6`（`interpolation_model_directory()`），
-  升级模型版本需同时改领域常量与下载脚本的布局校验清单。
+- RIFE 默认模型目录为 `rife-v4.6`（`interpolation_model_directory(RIFE_V46)`），
+  可选 `rife-anime` / `rife-HD` / `rife-UHD`（`interpolation_model_descriptor()`
+  描述目录、必需权重文件与展示名）；新增模型需同时补模型权重与下载脚本的
+  布局校验清单。

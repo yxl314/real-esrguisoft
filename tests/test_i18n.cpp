@@ -324,7 +324,8 @@ LanguageManagerTest::multi_engine_and_interpolation_names()
 			 InterpolationMode::X4);
 	QCOMPARE(string_to_interpolation_mode(QStringLiteral("未 知")),
 			 InterpolationMode::OFF);
-	QCOMPARE(interpolation_model_directory(), QStringLiteral("rife-v4.6"));
+	QCOMPARE(interpolation_model_directory(InterpolationModel::RIFE_V46),
+			 QStringLiteral("rife-v4.6"));
 
 	// MediaSettings 默认插帧为关闭（图片模式汇总后也必须是关闭）
 	MediaSettings settings;

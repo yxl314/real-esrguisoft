@@ -205,11 +205,14 @@ engine_ready_for_model(const QString &v_bin_dir, ModelType v_model, int v_scale,
 	return true;
 }
 
-// 拆帧前校验插帧引擎与模型目录（仅插帧模式调用；插帧模式完全跳过超分，
-// 因此这是该模式唯一的前置引擎校验）：缺引擎/模型时立即失败，不让用户白等
-// 整段拆帧（可能长达数十分钟）。
+// 拆帧前校验插帧引擎与所选模型（仅插帧模式调用；插帧模式完全跳过超分，
+// 因此这是该模式唯一的前置引擎校验）：缺引擎 / 模型目录 / 必需权重文件时
+// 立即失败，不让用户白等整段拆帧（可能长达数十分钟）。模型清单与必需文件
+// 统一由 EngineCatalog::interpolation_unavailable_reason()（domain 描述表）
+// 判定，错误信息包含模型名与缺失文件。
 bool
-interpolation_ready(const QString &v_bin_dir, QString *v_error)
+interpolation_ready(const QString &v_bin_dir, InterpolationModel v_model,
+					QString *v_error)
 {
 	const QString executable
 		= EngineCatalog::interpolation_executable(v_bin_dir);
@@ -229,14 +232,11 @@ interpolation_ready(const QString &v_bin_dir, QString *v_error)
 				  .arg(executable);
 		return false;
 	}
-	const QString model_dir
-		= QDir(EngineCatalog::interpolation_models_root(v_bin_dir))
-			  .filePath(interpolation_model_directory());
-	if (!QFileInfo(model_dir).isDir())
+	const QString model_reason
+		= EngineCatalog::interpolation_unavailable_reason(v_bin_dir, v_model);
+	if (!model_reason.isEmpty())
 	{
-		*v_error = QCoreApplication::translate("VideoJobWorker",
-											   "插帧模型目录缺失：%1")
-					   .arg(model_dir);
+		*v_error = model_reason;
 		return false;
 	}
 	return true;
@@ -376,12 +376,20 @@ class VideoJobWorker : public QObject
 				  ? clamp_scene_threshold(
 						m_request.m_settings.m_interpolation.m_scene_threshold)
 				  : 0.0;
+		// 所选插帧模型（仅插帧模式生效；超分模式归一化为默认 v4.6，日志 /
+		// 预校验都不受脏数据影响）。
+		const InterpolationModel video_interpolation_model
+			= (video_mode == VideoProcessingMode::INTERPOLATE)
+				  ? m_request.m_settings.m_interpolation.m_model
+				  : InterpolationModel::RIFE_V46;
 		if (video_mode == VideoProcessingMode::INTERPOLATE)
 		{
 			LOG_INFO(
 				QStringLiteral("Video processing mode: interpolate (x%1, "
-							   "upscale skipped, scene_threshold=%2)")
+							   "upscale skipped, model=%2, scene_threshold=%3)")
 					.arg(video_interpolation_factor)
+					.arg(
+						interpolation_model_to_token(video_interpolation_model))
 					.arg(QString::number(video_scene_threshold, 'f', 2)));
 		}
 		else
@@ -406,7 +414,8 @@ class VideoJobWorker : public QObject
 		else
 		{
 			QString interpolation_error;
-			if (!interpolation_ready(m_bin_directory, &interpolation_error))
+			if (!interpolation_ready(m_bin_directory, video_interpolation_model,
+									 &interpolation_error))
 			{
 				return finish(false, QCoreApplication::translate(
 										 "VideoJobWorker", "处理失败: %1")
@@ -703,6 +712,10 @@ class VideoJobWorker : public QObject
 				  ? clamp_scene_threshold(
 						effective_settings.m_interpolation.m_scene_threshold)
 				  : 0.0;
+		// 所选插帧模型（仅插帧模式生效；超分模式归一化为默认 v4.6）。
+		const InterpolationModel interpolation_model
+			= interpolate_mode ? effective_settings.m_interpolation.m_model
+							   : InterpolationModel::RIFE_V46;
 		const double decode_progress_end = interpolate_mode ? 15.0 : 10.0;
 		const double upscale_progress_end = 85.0;
 		const double interpolation_progress_end
@@ -813,10 +826,9 @@ class VideoJobWorker : public QObject
 		if (interpolate_mode && scene_threshold > 0.0)
 		{
 			// 场景切换检测结果：cuts 交由插帧阶段做「跨场景保持」。
-			LOG_INFO(
-				QStringLiteral("Scene cuts detected: %1 (threshold=%2)")
-					.arg(decode_result.m_scene_cuts.size())
-					.arg(QString::number(scene_threshold, 'f', 2)));
+			LOG_INFO(QStringLiteral("Scene cuts detected: %1 (threshold=%2)")
+						 .arg(decode_result.m_scene_cuts.size())
+						 .arg(QString::number(scene_threshold, 'f', 2)));
 		}
 		const int frame_count = decode_result.m_frames_written;
 		if (frame_count <= 0)
@@ -1246,7 +1258,8 @@ class VideoJobWorker : public QObject
 			interpolation_options.m_model_dir
 				= QDir(
 					  EngineCatalog::interpolation_models_root(m_bin_directory))
-					  .filePath(interpolation_model_directory());
+					  .filePath(
+						  interpolation_model_directory(interpolation_model));
 			// 插帧参数沿用高级设置里的 GPU / 线程配置；RIFE 的 -x 是空间
 			// TTA（耗时成倍增加），视频管线不沿用超分 TTA 开关。
 			interpolation_options.m_gpu_device
@@ -1263,7 +1276,9 @@ class VideoJobWorker : public QObject
 			interpolation_options.m_scene_cuts = decode_result.m_scene_cuts;
 
 			LOG_INFO(QStringLiteral("Interpolating video frames (interpolation "
-									"mode, upscale skipped): %1 x%2 -> %3")
+									"mode, upscale skipped, model=%1): "
+									"%2 x%3 -> %4")
+						 .arg(interpolation_model_to_token(interpolation_model))
 						 .arg(frame_count)
 						 .arg(interpolation_factor)
 						 .arg(interpolation_options.m_expected_frames));

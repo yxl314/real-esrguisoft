@@ -16,7 +16,9 @@
 //   - 引擎可用 = 可执行文件存在；
 //   - 模型可用 = 引擎可用 + 模型目录存在 + 默认倍数的权重文件齐全；
 //   - 模型在某个倍数可用 = 该倍数的权重文件齐全（UI 按倍数过滤时使用）；
-//   - RIFE 可用 = 可执行文件 + rife-v4.x/flownet.param|bin 齐全。
+//   - RIFE 模型可用 = 可执行文件 + 该模型目录存在 + 该模型必需权重文件齐全
+//     （rife-v4.6 需 flownet.param|bin；anime/HD/UHD 还需 contextnet /
+//     fusionnet 的 param|bin，见 interpolation_model_descriptor()）。
 // ============================================================================
 
 #include "execommand.h"
@@ -71,10 +73,18 @@ model_unavailable_reason(const QString &v_bin_dir, ModelType v_model,
 QString
 engine_unavailable_reason(const QString &v_bin_dir, EngineFamily v_family);
 
-// 插帧引擎（RIFE）是否可用：可执行文件 + 默认插帧模型权重均齐全
+// 插帧引擎（RIFE）是否可用：可执行文件 + 指定模型的目录与必需权重文件齐全。
+// 模型清单与必需文件来自 domain::interpolation_model_descriptor()（单一来源）。
+bool
+interpolation_available(const QString &v_bin_dir, InterpolationModel v_model);
+// RIFE 不可用的可读原因（空 = 可用）：引擎未安装 / 模型目录缺失 / 权重缺失
+// （错误信息包含模型名与具体缺失文件路径）。
+QString
+interpolation_unavailable_reason(const QString &v_bin_dir,
+								 InterpolationModel v_model);
+// 旧无参接口：默认模型（rife-v4.6）的薄封装（保持单一实现）。
 bool
 interpolation_available(const QString &v_bin_dir);
-// RIFE 不可用的可读原因（空 = 可用）：引擎未安装 / 模型目录缺失 / 权重缺失。
 QString
 interpolation_unavailable_reason(const QString &v_bin_dir);
 QString

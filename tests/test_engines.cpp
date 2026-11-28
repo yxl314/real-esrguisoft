@@ -60,6 +60,28 @@ make_fake_model_weights(const QString &v_bin_root, ModelType v_model,
 			   QDir(models_dir).filePath(stem + QStringLiteral(".bin")));
 }
 
+// 在临时 bin 布局下伪造某个插帧模型目录下的全部必需权重文件
+// （必需清单来自 domain::interpolation_model_descriptor()，不在测试里重复）。
+bool
+make_fake_interpolation_model(const QString &v_bin_root,
+							  InterpolationModel v_model)
+{
+	const ExeCommand::EngineInfo info
+		= ExeCommand::engine_info(v_bin_root, EngineFamily::RIFE);
+	const InterpolationModelDescriptor descriptor
+		= interpolation_model_descriptor(v_model);
+	const QString model_dir
+		= QDir(info.m_directory).filePath(descriptor.m_directory);
+	for (const QString &file_name : descriptor.m_required_files)
+	{
+		if (!write_stub_file(QDir(model_dir).filePath(file_name)))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 // 在临时 bin 布局下伪造「引擎可执行文件 + 该族全部模型默认倍数权重」。
 bool
 make_fake_engine_layout(const QString &v_bin_root, EngineFamily v_family)
@@ -72,12 +94,16 @@ make_fake_engine_layout(const QString &v_bin_root, EngineFamily v_family)
 	}
 	if (v_family == EngineFamily::RIFE)
 	{
-		const QString model_dir
-			= QDir(info.m_directory).filePath(interpolation_model_directory());
-		return write_stub_file(
-				   QDir(model_dir).filePath(QStringLiteral("flownet.param")))
-			   && write_stub_file(
-				   QDir(model_dir).filePath(QStringLiteral("flownet.bin")));
+		// 真实安装可能只有部分插帧模型；假布局按「全部模型齐全」构造，便于
+		// 验证每个模型的可用性判定。
+		for (const InterpolationModel model : all_interpolation_models())
+		{
+			if (!make_fake_interpolation_model(v_bin_root, model))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 	for (const ModelType model : model_types_for_engine(v_family))
 	{
@@ -664,6 +690,12 @@ EngineCatalogTest::engine_detection_on_fake_layout()
 	QVERIFY(EngineCatalog::interpolation_available(dir.path()));
 	QCOMPARE(EngineCatalog::interpolation_unavailable_reason(dir.path()),
 			 QString());
+	// 假 RIFE 布局写齐了全部插帧模型的必需权重：每个模型都可用
+	for (const InterpolationModel model : all_interpolation_models())
+	{
+		QVERIFY2(EngineCatalog::interpolation_available(dir.path(), model),
+				 qPrintable(interpolation_model_to_token(model)));
+	}
 
 	// 权重文件缺失（目录还在）：模型整体仍可用，但具体倍数不可用，原因含路径
 	const QString cugan_se_models
@@ -742,32 +774,130 @@ EngineCatalogTest::rife_availability_reasons()
 	QCOMPARE(EngineCatalog::interpolation_models_root(dir.path()),
 			 info.m_directory);
 
-	// 只有可执行文件：原因是模型目录缺失
+	// 只有可执行文件：默认模型（v4.6）原因是模型目录缺失，且包含模型名
 	QVERIFY(write_stub_file(info.m_executable));
-	QVERIFY(EngineCatalog::interpolation_unavailable_reason(dir.path())
-				.contains(QStringLiteral("RIFE 模型目录缺失")));
+	{
+		const QString reason
+			= EngineCatalog::interpolation_unavailable_reason(dir.path());
+		QVERIFY(reason.contains(QStringLiteral("RIFE 模型目录缺失")));
+		QVERIFY2(reason.contains(interpolation_model_descriptor(
+									 InterpolationModel::RIFE_V46)
+									 .m_display_name),
+				 qPrintable(reason));
+	}
+	// 全部模型都不可用（同一个可执行文件、模型目录都缺）
+	for (const InterpolationModel model : all_interpolation_models())
+	{
+		QVERIFY(!EngineCatalog::interpolation_available(dir.path(), model));
+	}
 
-	// 模型目录存在但没有权重：原因是具体权重文件缺失
-	const QString model_dir
-		= QDir(info.m_directory).filePath(interpolation_model_directory());
-	QVERIFY(QDir().mkpath(model_dir));
-	const QString reason
-		= EngineCatalog::interpolation_unavailable_reason(dir.path());
-	QVERIFY2(reason.contains(QStringLiteral("flownet.param"))
-				 || reason.contains(QStringLiteral("flownet.bin")),
-			 qPrintable(reason));
+	// v4.6 模型目录存在但没有权重：原因是具体权重文件缺失（含模型名）
+	const InterpolationModelDescriptor v46_descriptor
+		= interpolation_model_descriptor(InterpolationModel::RIFE_V46);
+	const QString v46_model_dir
+		= QDir(info.m_directory).filePath(v46_descriptor.m_directory);
+	QVERIFY(QDir().mkpath(v46_model_dir));
+	{
+		const QString reason
+			= EngineCatalog::interpolation_unavailable_reason(dir.path());
+		QVERIFY2(reason.contains(QStringLiteral("flownet.param"))
+					 || reason.contains(QStringLiteral("flownet.bin")),
+				 qPrintable(reason));
+		QVERIFY2(reason.contains(v46_descriptor.m_display_name),
+				 qPrintable(reason));
+	}
 
-	// 权重齐全：可用且无原因
-	QVERIFY(write_stub_file(
-		QDir(model_dir).filePath(QStringLiteral("flownet.param"))));
-	QVERIFY(write_stub_file(
-		QDir(model_dir).filePath(QStringLiteral("flownet.bin"))));
+	// v4.6 权重齐全：默认模型可用，其它模型仍不可用（原因含各自模型名）
+	QVERIFY(make_fake_interpolation_model(dir.path(),
+										  InterpolationModel::RIFE_V46));
 	QVERIFY(EngineCatalog::interpolation_available(dir.path()));
 	QCOMPARE(EngineCatalog::interpolation_unavailable_reason(dir.path()),
 			 QString());
+	for (const InterpolationModel model :
+		 { InterpolationModel::RIFE_ANIME, InterpolationModel::RIFE_HD,
+		   InterpolationModel::RIFE_UHD })
+	{
+		QVERIFY(!EngineCatalog::interpolation_available(dir.path(), model));
+		const QString model_reason
+			= EngineCatalog::interpolation_unavailable_reason(dir.path(),
+															  model);
+		QVERIFY2(model_reason.contains(
+					 interpolation_model_descriptor(model).m_display_name),
+				 qPrintable(model_reason));
+		QVERIFY2(model_reason.contains(QStringLiteral("RIFE 模型目录缺失")),
+				 qPrintable(model_reason));
+	}
 	QVERIFY(
 		EngineCatalog::engine_unavailable_reason(dir.path(), EngineFamily::RIFE)
 			.isEmpty());
+
+	// anime 权重齐全后可用；删掉一个必需文件（fusionnet.bin）→ 原因含模型名
+	// 与具体缺失文件，且只影响 anime，不影响默认模型 v4.6。
+	QVERIFY(make_fake_interpolation_model(dir.path(),
+										  InterpolationModel::RIFE_ANIME));
+	QVERIFY(EngineCatalog::interpolation_available(
+		dir.path(), InterpolationModel::RIFE_ANIME));
+	const InterpolationModelDescriptor anime_descriptor
+		= interpolation_model_descriptor(InterpolationModel::RIFE_ANIME);
+	const QString anime_dir
+		= QDir(info.m_directory).filePath(anime_descriptor.m_directory);
+	QVERIFY(QFile::remove(
+		QDir(anime_dir).filePath(QStringLiteral("fusionnet.bin"))));
+	{
+		const QString anime_reason
+			= EngineCatalog::interpolation_unavailable_reason(
+				dir.path(), InterpolationModel::RIFE_ANIME);
+		QVERIFY2(anime_reason.contains(anime_descriptor.m_display_name),
+				 qPrintable(anime_reason));
+		QVERIFY2(anime_reason.contains(QStringLiteral("fusionnet.bin")),
+				 qPrintable(anime_reason));
+	}
+	QVERIFY(EngineCatalog::interpolation_available(dir.path()));
+
+	// 0 字节权重不算完整（残缺下载）：写回空文件后 anime 仍不可用。
+	{
+		QFile empty_weight(
+			QDir(anime_dir).filePath(QStringLiteral("fusionnet.bin")));
+		QVERIFY(empty_weight.open(QIODevice::WriteOnly));
+		empty_weight.close();
+	}
+	QVERIFY(!EngineCatalog::interpolation_available(
+		dir.path(), InterpolationModel::RIFE_ANIME));
+	QVERIFY(make_fake_interpolation_model(dir.path(),
+										  InterpolationModel::RIFE_ANIME));
+
+	// HD / UHD 权重齐全后全部模型可用。
+	QVERIFY(
+		make_fake_interpolation_model(dir.path(), InterpolationModel::RIFE_HD));
+	QVERIFY(make_fake_interpolation_model(dir.path(),
+										  InterpolationModel::RIFE_UHD));
+	for (const InterpolationModel model : all_interpolation_models())
+	{
+		QVERIFY2(EngineCatalog::interpolation_available(dir.path(), model),
+				 qPrintable(interpolation_model_to_token(model)));
+		QCOMPARE(
+			EngineCatalog::interpolation_unavailable_reason(dir.path(), model),
+			QString());
+	}
+
+	// 删除 UHD 模型目录：只有 UHD 不可用，其余模型与默认模型不受影响。
+	const QString uhd_dir = QDir(info.m_directory)
+								.filePath(interpolation_model_descriptor(
+											  InterpolationModel::RIFE_UHD)
+											  .m_directory);
+	QVERIFY(QDir(uhd_dir).removeRecursively());
+	QVERIFY(EngineCatalog::interpolation_available(dir.path()));
+	QVERIFY(EngineCatalog::interpolation_available(
+		dir.path(), InterpolationModel::RIFE_ANIME));
+	QVERIFY(!EngineCatalog::interpolation_available(
+		dir.path(), InterpolationModel::RIFE_UHD));
+	{
+		const QString uhd_reason
+			= EngineCatalog::interpolation_unavailable_reason(
+				dir.path(), InterpolationModel::RIFE_UHD);
+		QVERIFY2(uhd_reason.contains(QStringLiteral("RIFE 模型目录缺失")),
+				 qPrintable(uhd_reason));
+	}
 }
 
 void

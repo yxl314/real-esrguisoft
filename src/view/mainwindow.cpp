@@ -865,6 +865,8 @@ MainWindow::apply_debug_hooks()
 	//   RESR_UI_MODEL = <引擎模型名>       选中指定模型（如 models-se / models-cunet）
 	//   RESR_UI_PROCESSING_MODE = upscale|interpolate  切换处理方式（超分/插帧）
 	//   RESR_UI_INTERPOLATION = off|x2|x4  兼容旧钩子：x2/x4 切插帧模式并选倍数
+	//   RESR_UI_INTERPOLATION_MODEL = rife-v4.6|rife-anime|rife-hd|rife-uhd
+	//   RESR_UI_SCENE_THRESHOLD = 0.00~1.00  转场阈值（0 = 关闭）
 	//   RESR_UI_MODEL_POPUP = 1            截图时展开模型下拉（同屏核对引擎分组）
 	// 选择动作排到事件循环首拍：此时控制器已完成 EngineCatalog 探测，模型下拉
 	// 条目才是真实可用列表。
@@ -875,6 +877,11 @@ MainWindow::apply_debug_hooks()
 		= qEnvironmentVariable("RESR_UI_PROCESSING_MODE").trimmed().toLower();
 	const QString debug_interpolation
 		= qEnvironmentVariable("RESR_UI_INTERPOLATION").trimmed().toLower();
+	// RESR_UI_INTERPOLATION_MODEL：选择插帧模型（token，大小写不敏感）。
+	const QString debug_interpolation_model
+		= qEnvironmentVariable("RESR_UI_INTERPOLATION_MODEL")
+			  .trimmed()
+			  .toLower();
 	// RESR_UI_SCENE_THRESHOLD：设置转场阈值（0.00 = 关闭；非法值忽略）。
 	const QString debug_scene_threshold
 		= qEnvironmentVariable("RESR_UI_SCENE_THRESHOLD").trimmed();
@@ -884,14 +891,14 @@ MainWindow::apply_debug_hooks()
 		= qEnvironmentVariable("RESR_UI_LANG_SWITCH").trimmed().toLower();
 	if (!debug_image_type.isEmpty() || !debug_model.isEmpty()
 		|| !debug_processing_mode.isEmpty() || !debug_interpolation.isEmpty()
-		|| !debug_scene_threshold.isEmpty()
-		|| !debug_language_switch.isEmpty())
+		|| !debug_interpolation_model.isEmpty()
+		|| !debug_scene_threshold.isEmpty() || !debug_language_switch.isEmpty())
 	{
 		QTimer::singleShot(
 			0, this,
 			[this, debug_image_type, debug_model, debug_processing_mode,
-			 debug_interpolation, debug_scene_threshold,
-			 debug_language_switch]()
+			 debug_interpolation, debug_interpolation_model,
+			 debug_scene_threshold, debug_language_switch]()
 			{
 				QComboBox *image_type_combo = findChild<QComboBox *>(
 					QStringLiteral("basicImageTypeCombo"));
@@ -973,9 +980,27 @@ MainWindow::apply_debug_hooks()
 						interpolation_combo->setCurrentIndex(index);
 					}
 				}
+				// 插帧模型：按 token 选择（不可用条目由控制器探测结果禁用；
+				// 环境钩子只做选择，是否可用仍以真实探测为准）。
+				QComboBox *interpolation_model_combo = findChild<QComboBox *>(
+					QStringLiteral("interpolationModelCombo"));
+				if (interpolation_model_combo != nullptr
+					&& !debug_interpolation_model.isEmpty())
+				{
+					const InterpolationModel model
+						= interpolation_model_from_token(
+							debug_interpolation_model);
+					const int index = interpolation_model_combo->findData(
+						static_cast<int>(model));
+					if (index >= 0)
+					{
+						interpolation_model_combo->setCurrentIndex(index);
+					}
+				}
 				// 转场阈值（0 = 关闭）：与处理方式独立设置，非法环境值忽略。
-				QDoubleSpinBox *scene_threshold_spin = findChild<QDoubleSpinBox *>(
-					QStringLiteral("sceneThresholdSpin"));
+				QDoubleSpinBox *scene_threshold_spin
+					= findChild<QDoubleSpinBox *>(
+						QStringLiteral("sceneThresholdSpin"));
 				if (scene_threshold_spin != nullptr
 					&& !debug_scene_threshold.isEmpty())
 				{
@@ -1154,6 +1179,11 @@ MainWindow::apply_debug_hooks()
 					stream << "scene_threshold="
 						   << scene_threshold_dump_value(
 								  settings.m_interpolation.m_scene_threshold)
+						   << "\n";
+					// 插帧模型 token（非翻译，rife-v4.6 / rife-anime / ...）
+					stream << "interpolation_model="
+						   << interpolation_model_to_token(
+								  settings.m_interpolation.m_model)
 						   << "\n";
 					stream << "video_encoding="
 						   << static_cast<int>(settings.m_video_encoding)
@@ -2066,6 +2096,10 @@ MainWindow::apply_engine_catalog(const EngineCatalogInfo &v_catalog)
 		m_video_settings->set_interpolation_availability(
 			v_catalog.m_interpolation_available,
 			v_catalog.m_interpolation_unavailable_reason);
+		// 模型级可用性：不可用条目禁用 + tooltip 缺失原因；选中不可用时回退
+		// 默认 v4.6（若 v4.6 也不可用则由上面的引擎不可用逻辑整体禁用）。
+		m_video_settings->set_interpolation_models(
+			v_catalog.m_interpolation_models);
 	}
 }
 
@@ -2128,6 +2162,14 @@ MainWindow::collect_settings() const
 				  == VideoProcessingMode::INTERPOLATE)
 			  ? clamp_scene_threshold(m_video_settings->scene_threshold())
 			  : 0.0;
+	// 插帧模型同样只写回插帧模式；非插帧模式取默认 v4.6（超分 / 图片链路
+	// 不读该字段，归一到默认值避免脏数据）。
+	settings.m_interpolation.m_model
+		= (settings.m_kind == MediaKind::VIDEO
+		   && video_processing_mode(settings)
+				  == VideoProcessingMode::INTERPOLATE)
+			  ? m_video_settings->interpolation_model()
+			  : InterpolationModel::RIFE_V46;
 	return settings;
 }
 

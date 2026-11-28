@@ -183,3 +183,43 @@
 - 场景保持只做「替换输出帧」，不得删帧/加帧（帧数数学必须保持）；
 - 不得在单测中启动真实引擎或 GUI；不得修改 CMakeLists、不新增源文件；
 - 必须 rebase 到最新 master 后提交，中文提交信息，完成后汇报改动/证据/风险。
+
+## 9. 实现说明（task-9 / task-10）
+
+状态：已实现（分支 `feat/interp-scene-model`，task-9 / task-10 各一个独立提交），
+实现细节与测试覆盖同步到 [interpolation.md](interpolation.md) §7 / §8 / §9 与
+[engines.md](engines.md) §5。
+
+- task-9（转场阈值）：
+  - domain：`m_scene_threshold`、`clamp_scene_threshold()`、
+    `scene_threshold_enabled()`、`scene_threshold_dump_value()`（dump 两位小数
+    单一来源，0.00 = 关闭）；
+  - 拆帧：`FrameDecoder::Options.m_scene_threshold` / `Result.m_scene_cuts`，
+    32×32 GRAY8 缩略图（独立 sws 缓存，关闭时零开销）+ 纯函数
+    `frame_scene_score()` / `scene_cuts_from_scores()`；
+  - 插帧：`FrameInterpolator::Options.m_scene_cuts` + `scene_hold_pairs()`，在
+    分批拼接 / 重命名完成后复制前一原始帧覆盖切点后插值帧（失败返回错误，
+    不静默）；
+  - 管线：仅 INTERPOLATE 传阈值与 cuts，日志
+    `Scene cuts detected: N (threshold=x.xx)`；UPSCALE 路径不变；
+  - UI：`sceneThresholdSpin`（0.00–1.00 / 步长 0.05 / 两位小数，默认关闭）、
+    `RESR_UI_SCENE_THRESHOLD`、dump `scene_threshold=%.2f`。
+- task-10（插帧模型选择）：
+  - domain：`InterpolationModel` + 描述表 + token 互转 +
+    `all_interpolation_models()` + `interpolation_model_directory(model)`；
+  - `EngineCatalog` 逐模型可用性（原因含模型名与缺失文件），旧无参接口保留为
+    默认 v4.6 的薄封装；
+  - 管线预校验 / 模型目录 / 日志使用所选模型；UPSCALE 路径不变；
+  - `EngineCatalogInfo::m_interpolation_models` 逐模型下发、`AppController`
+    填充；`interpolationModelCombo`（不可用条目禁用 + tooltip 原因，回退 v4.6）、
+    `RESR_UI_INTERPOLATION_MODEL`、dump `interpolation_model=<token>`。
+- 测试：纯逻辑用例加入 `tests/test_interpolation.cpp`、
+  `tests/test_interpolation_batching.cpp`、`tests/test_engines.cpp`（不新增
+  测试 / 源文件，未改 CMakeLists）。
+- 与规格的差异（最小合理调整）：
+  - `scene_threshold_enabled(const InterpolationSettings &)` 的入参不含媒体
+    种类，实现为「插帧倍数 > 1 且阈值 > 0」，语义等价于「视频设置经
+    `video_processing_mode()` 判定为插帧模式且阈值 > 0」；管线仍先用
+    `video_processing_mode()` 分流；
+  - `interpolation_model_directory()` 旧无参版本删除后，为编译通过同步更新了
+    `tests/test_i18n.cpp` 中的一行旧调用点（不在任务写作用域清单内）。

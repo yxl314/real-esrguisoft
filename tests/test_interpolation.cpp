@@ -113,11 +113,31 @@ interpolation_executable()
 }
 
 QString
-interpolation_model_dir()
+interpolation_model_dir(InterpolationModel v_model
+						= InterpolationModel::RIFE_V46)
 {
 	return QDir(EngineCatalog::interpolation_models_root(
 					ExeCommand::discover_bin_directory()))
-		.filePath(interpolation_model_directory());
+		.filePath(interpolation_model_directory(v_model));
+}
+
+// 写非空占位文件（可用性探测要求权重文件存在且非空）；自动创建父目录。
+bool
+write_stub_file(const QString &v_path)
+{
+	const QFileInfo info(v_path);
+	if (!QDir().mkpath(info.absolutePath()))
+	{
+		return false;
+	}
+	QFile file(v_path);
+	if (!file.open(QIODevice::WriteOnly))
+	{
+		return false;
+	}
+	file.write("stub");
+	file.close();
+	return true;
 }
 
 // 真实引擎可用性：未设置开关 / 引擎文件缺失 / 无执行权限（例如 Linux 上的
@@ -140,7 +160,7 @@ engine_unavailable_reason()
 	if (!QFileInfo(interpolation_model_dir()).isDir())
 	{
 		return QStringLiteral("bin/rife/%1 模型目录不存在，跳过真实插帧用例")
-			.arg(interpolation_model_directory());
+			.arg(interpolation_model_directory(InterpolationModel::RIFE_V46));
 	}
 	return QString();
 }
@@ -381,6 +401,14 @@ class InterpolationTest : public QObject
 	void
 	scene_threshold_dump_token();
 
+	// ---- 插帧模型（RIFE v4.6 / anime / HD / UHD） ----
+	void
+	interpolation_model_table();
+	void
+	interpolation_model_token_round_trip();
+	void
+	interpolation_model_precheck();
+
 	// ---- 执行器错误路径（不启动引擎） ----
 	void
 	missing_executable_fails();
@@ -458,7 +486,8 @@ InterpolationTest::multiplier_mapping()
 	QCOMPARE(interpolation_multiplier(InterpolationMode::OFF), 1);
 	QCOMPARE(interpolation_multiplier(InterpolationMode::X2), 2);
 	QCOMPARE(interpolation_multiplier(InterpolationMode::X4), 4);
-	QCOMPARE(interpolation_model_directory(), QStringLiteral("rife-v4.6"));
+	QCOMPARE(interpolation_model_directory(InterpolationModel::RIFE_V46),
+			 QStringLiteral("rife-v4.6"));
 }
 
 void
@@ -553,10 +582,12 @@ InterpolationTest::options_defaults()
 	// 分批默认 50 帧/批（A-8 加固扩展到插帧，见 test_interpolation_batching）。
 	QCOMPARE(FrameInterpolator::k_default_batch_frames, 50);
 
-	// 插帧设置默认值：关闭 + 转场阈值 0（关闭）；不引入第二套默认状态。
+	// 插帧设置默认值：关闭 + 转场阈值 0（关闭）+ 默认模型 v4.6；不引入第二套
+	// 默认状态。
 	const InterpolationSettings interpolation_settings;
 	QCOMPARE(interpolation_settings.m_mode, InterpolationMode::OFF);
 	QCOMPARE(interpolation_settings.m_scene_threshold, 0.0);
+	QCOMPARE(interpolation_settings.m_model, InterpolationModel::RIFE_V46);
 }
 
 void
@@ -574,10 +605,10 @@ InterpolationTest::scene_threshold_clamp()
 	QCOMPARE(clamp_scene_threshold(std::numeric_limits<double>::max()), 1.0);
 	QCOMPARE(clamp_scene_threshold(std::numeric_limits<double>::quiet_NaN()),
 			 0.0);
-	QCOMPARE(
-		clamp_scene_threshold(std::numeric_limits<double>::infinity()), 0.0);
-	QCOMPARE(
-		clamp_scene_threshold(-std::numeric_limits<double>::infinity()), 0.0);
+	QCOMPARE(clamp_scene_threshold(std::numeric_limits<double>::infinity()),
+			 0.0);
+	QCOMPARE(clamp_scene_threshold(-std::numeric_limits<double>::infinity()),
+			 0.0);
 }
 
 void
@@ -594,8 +625,7 @@ InterpolationTest::scene_threshold_enabled_contract()
 	interpolation.m_scene_threshold = 1.5;
 	QVERIFY(scene_threshold_enabled(interpolation));
 	// 非有限值 / 负值被 clamp 为 0 ⇒ 关闭。
-	interpolation.m_scene_threshold
-		= std::numeric_limits<double>::quiet_NaN();
+	interpolation.m_scene_threshold = std::numeric_limits<double>::quiet_NaN();
 	QVERIFY(!scene_threshold_enabled(interpolation));
 	interpolation.m_scene_threshold = -0.2;
 	QVERIFY(!scene_threshold_enabled(interpolation));
@@ -638,8 +668,7 @@ InterpolationTest::scene_threshold_dump_token()
 	// dump token 前缀由 mainwindow 拼接：这里锁定「scene_threshold=」+ 值的
 	// 组合格式，避免实现阶段改前缀却无测试感知。
 	const QString dump_line
-		= QStringLiteral("scene_threshold=")
-		  + scene_threshold_dump_value(0.35);
+		= QStringLiteral("scene_threshold=") + scene_threshold_dump_value(0.35);
 	QCOMPARE(dump_line, QStringLiteral("scene_threshold=0.35"));
 }
 
@@ -723,6 +752,194 @@ InterpolationTest::pipeline_interpolate_branch_contract()
 			 input_frames * 4);
 	QCOMPARE(FrameInterpolator::batched_frame_count(input_frames, 4),
 			 input_frames * 4);
+}
+
+void
+InterpolationTest::interpolation_model_table()
+{
+	// 描述表：目录 / 必需权重文件 / 展示名（tr）；顺序即 UI 顺序（默认 v4.6 置顶）
+	const QList<InterpolationModel> models = all_interpolation_models();
+	const QList<InterpolationModel> expected_models
+		= { InterpolationModel::RIFE_V46, InterpolationModel::RIFE_ANIME,
+			InterpolationModel::RIFE_HD, InterpolationModel::RIFE_UHD };
+	QCOMPARE(models, expected_models);
+	QCOMPARE(interpolation_model_descriptor(models.first()).m_model,
+			 InterpolationModel::RIFE_V46);
+
+	const QList<QString> expected_directories
+		= { QStringLiteral("rife-v4.6"), QStringLiteral("rife-anime"),
+			QStringLiteral("rife-HD"), QStringLiteral("rife-UHD") };
+	for (int index = 0; index < models.size(); ++index)
+	{
+		const InterpolationModel model = models.at(index);
+		const InterpolationModelDescriptor descriptor
+			= interpolation_model_descriptor(model);
+		QCOMPARE(descriptor.m_model, model);
+		QCOMPARE(descriptor.m_directory, expected_directories.at(index));
+		QCOMPARE(interpolation_model_directory(model), descriptor.m_directory);
+		QVERIFY(!descriptor.m_display_name.isEmpty());
+		QVERIFY(!descriptor.m_required_files.isEmpty());
+		// 必需文件必须为 ncnn 权重（.param / .bin）
+		for (const QString &file_name : descriptor.m_required_files)
+		{
+			QVERIFY2(file_name.endsWith(QStringLiteral(".param"))
+						 || file_name.endsWith(QStringLiteral(".bin")),
+					 qPrintable(file_name));
+		}
+	}
+
+	// v4.6 只需 flownet；anime / HD / UHD 需 flownet + contextnet + fusionnet
+	// 三网络的 param/bin 共 6 个文件。
+	const InterpolationModelDescriptor v46
+		= interpolation_model_descriptor(InterpolationModel::RIFE_V46);
+	QCOMPARE(v46.m_required_files,
+			 (QStringList{ QStringLiteral("flownet.param"),
+						   QStringLiteral("flownet.bin") }));
+	for (const InterpolationModel model :
+		 { InterpolationModel::RIFE_ANIME, InterpolationModel::RIFE_HD,
+		   InterpolationModel::RIFE_UHD })
+	{
+		const InterpolationModelDescriptor descriptor
+			= interpolation_model_descriptor(model);
+		QCOMPARE(descriptor.m_required_files.size(), 6);
+		for (const QString &stem :
+			 { QStringLiteral("flownet"), QStringLiteral("contextnet"),
+			   QStringLiteral("fusionnet") })
+		{
+			QVERIFY(descriptor.m_required_files.contains(
+				stem + QStringLiteral(".param")));
+			QVERIFY(descriptor.m_required_files.contains(
+				stem + QStringLiteral(".bin")));
+		}
+	}
+
+	// 未知 / 越界枚举回退默认模型（v4.6），不崩溃
+	const InterpolationModelDescriptor fallback
+		= interpolation_model_descriptor(static_cast<InterpolationModel>(99));
+	QCOMPARE(fallback.m_model, InterpolationModel::RIFE_V46);
+	QCOMPARE(fallback.m_directory, QStringLiteral("rife-v4.6"));
+}
+
+void
+InterpolationTest::interpolation_model_token_round_trip()
+{
+	// 非翻译 token：用于设置 dump / 环境钩子 / 日志。
+	QCOMPARE(interpolation_model_to_token(InterpolationModel::RIFE_V46),
+			 QStringLiteral("rife-v4.6"));
+	QCOMPARE(interpolation_model_to_token(InterpolationModel::RIFE_ANIME),
+			 QStringLiteral("rife-anime"));
+	QCOMPARE(interpolation_model_to_token(InterpolationModel::RIFE_HD),
+			 QStringLiteral("rife-hd"));
+	QCOMPARE(interpolation_model_to_token(InterpolationModel::RIFE_UHD),
+			 QStringLiteral("rife-uhd"));
+	for (const InterpolationModel model : all_interpolation_models())
+	{
+		QCOMPARE(
+			interpolation_model_from_token(interpolation_model_to_token(model)),
+			model);
+	}
+	// 大小写不敏感 + 去空白；未知 / 空 token 回退默认模型（避免脏配置）
+	QCOMPARE(interpolation_model_from_token(QStringLiteral("RIFE-ANIME")),
+			 InterpolationModel::RIFE_ANIME);
+	QCOMPARE(interpolation_model_from_token(QStringLiteral("  rife-UHD  ")),
+			 InterpolationModel::RIFE_UHD);
+	QCOMPARE(interpolation_model_from_token(QStringLiteral("rife-hd")),
+			 InterpolationModel::RIFE_HD);
+	QCOMPARE(interpolation_model_from_token(QStringLiteral("bogus")),
+			 InterpolationModel::RIFE_V46);
+	QCOMPARE(interpolation_model_from_token(QString()),
+			 InterpolationModel::RIFE_V46);
+}
+
+void
+InterpolationTest::interpolation_model_precheck()
+{
+	// RIFE 预校验（视频管线拆帧前的唯一前置校验，与 AppController 校验共用
+	// EngineCatalog 实现）：模型目录缺失 / 必需权重缺失时错误信息必须包含
+	// 模型名与缺失文件，便于用户定位安装问题。
+	const QString bin
+		= path_in_dir(test_work_dir(), QStringLiteral("rife-precheck-bin"));
+	reset_dir(bin);
+	const ExeCommand::EngineInfo info
+		= ExeCommand::engine_info(bin, EngineFamily::RIFE);
+	QVERIFY(write_stub_file(info.m_executable));
+
+	// 1) 默认模型（v4.6）模型目录缺失：错误含模型名 + 模型目录路径
+	{
+		const InterpolationModelDescriptor descriptor
+			= interpolation_model_descriptor(InterpolationModel::RIFE_V46);
+		const QString reason
+			= EngineCatalog::interpolation_unavailable_reason(bin);
+		QVERIFY2(reason.contains(descriptor.m_display_name),
+				 qPrintable(reason));
+		QVERIFY2(reason.contains(QStringLiteral("RIFE 模型目录缺失")),
+				 qPrintable(reason));
+		QVERIFY2(reason.contains(descriptor.m_directory), qPrintable(reason));
+	}
+
+	// 2) 目录存在但权重缺失：错误含模型名 + 具体缺失文件
+	const InterpolationModelDescriptor v46_descriptor
+		= interpolation_model_descriptor(InterpolationModel::RIFE_V46);
+	const QString v46_dir
+		= QDir(info.m_directory).filePath(v46_descriptor.m_directory);
+	QVERIFY(QDir().mkpath(v46_dir));
+	{
+		const QString reason
+			= EngineCatalog::interpolation_unavailable_reason(bin);
+		QVERIFY2(reason.contains(v46_descriptor.m_display_name),
+				 qPrintable(reason));
+		QVERIFY2(reason.contains(QStringLiteral("flownet.param"))
+					 || reason.contains(QStringLiteral("flownet.bin")),
+				 qPrintable(reason));
+	}
+	// 3) 权重齐全：默认模型可用
+	for (const QString &file_name : v46_descriptor.m_required_files)
+	{
+		QVERIFY(write_stub_file(QDir(v46_dir).filePath(file_name)));
+	}
+	QVERIFY(EngineCatalog::interpolation_available(bin));
+
+	// 4) 切换所选模型（anime）：目录缺失时错误含 anime 模型名（而非 v4.6）
+	const InterpolationModelDescriptor anime_descriptor
+		= interpolation_model_descriptor(InterpolationModel::RIFE_ANIME);
+	QVERIFY(!EngineCatalog::interpolation_available(
+		bin, InterpolationModel::RIFE_ANIME));
+	{
+		const QString reason = EngineCatalog::interpolation_unavailable_reason(
+			bin, InterpolationModel::RIFE_ANIME);
+		QVERIFY2(reason.contains(anime_descriptor.m_display_name),
+				 qPrintable(reason));
+		QVERIFY2(reason.contains(QStringLiteral("RIFE 模型目录缺失")),
+				 qPrintable(reason));
+	}
+
+	// 5) anime 目录存在但只写部分权重：错误含模型名 + 具体缺失文件
+	const QString anime_dir
+		= QDir(info.m_directory).filePath(anime_descriptor.m_directory);
+	QVERIFY(QDir().mkpath(anime_dir));
+	QVERIFY(write_stub_file(
+		QDir(anime_dir).filePath(QStringLiteral("flownet.param"))));
+	QVERIFY(write_stub_file(
+		QDir(anime_dir).filePath(QStringLiteral("flownet.bin"))));
+	{
+		const QString reason = EngineCatalog::interpolation_unavailable_reason(
+			bin, InterpolationModel::RIFE_ANIME);
+		QVERIFY2(reason.contains(anime_descriptor.m_display_name),
+				 qPrintable(reason));
+		QVERIFY2(reason.contains(QStringLiteral("contextnet.param"))
+					 || reason.contains(QStringLiteral("contextnet.bin"))
+					 || reason.contains(QStringLiteral("fusionnet.param"))
+					 || reason.contains(QStringLiteral("fusionnet.bin")),
+				 qPrintable(reason));
+	}
+	// 6) 补全 anime 权重：该模型可用，默认模型仍可用
+	for (const QString &file_name : anime_descriptor.m_required_files)
+	{
+		QVERIFY(write_stub_file(QDir(anime_dir).filePath(file_name)));
+	}
+	QVERIFY(EngineCatalog::interpolation_available(
+		bin, InterpolationModel::RIFE_ANIME));
+	QVERIFY(EngineCatalog::interpolation_available(bin));
 }
 
 void

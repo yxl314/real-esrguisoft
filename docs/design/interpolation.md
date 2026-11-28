@@ -17,9 +17,12 @@
   - 图片模式恒为 `UPSCALE`（图片不支持插帧）。
 - 插帧模式不校验、不加载超分引擎与模型（用户所选超分模型被忽略）；超分模式
   不校验插帧引擎。前置校验因此按模式分流。
-- 插帧引擎：`bin/rife/rife-ncnn-vulkan.exe`，模型目录 `bin/rife/rife-v4.6`
-  （由 `interpolation_model_directory()` 给出）；插帧模式下引擎未安装时在
-  拆帧前即报错。
+- 插帧引擎：`bin/rife/rife-ncnn-vulkan.exe`，模型目录由所选插帧模型决定
+  （默认 `bin/rife/rife-v4.6`，见 §8；`interpolation_model_directory(model)`）；
+  插帧模式下引擎未安装或所选模型必需权重缺失时在拆帧前即报错。
+- **插帧模型选择**：`rife-v4.6`（通用，默认）/ `rife-anime`（动漫）/
+  `rife-HD`（高清）/ `rife-UHD`（超高清）。不同模型目录与必需权重文件不同，
+  详见 §8。
 - **转场阈值（场景切换检测）**：仅插帧模式生效的可选增强（默认 0 = 关闭）。
   跨场景不做插值（用前一原始帧替代），避免鬼影 / 混合帧；帧数 / 帧率 / 时长
   不变。详见 §7。
@@ -177,7 +180,55 @@
   复制文件覆盖目标帧；失败（源帧缺失 / 复制失败）返回可读错误，不静默。
 - 日志：`Applying scene holds: M frame(s) across N cut(s)`。
 
-## 8. 测试与验收
+## 8. 插帧模型选择（rife-v4.6 / anime / HD / UHD）
+
+### 8.1 领域描述表
+
+- 枚举 `InterpolationModel`：`RIFE_V46`（默认）/ `RIFE_ANIME` / `RIFE_HD` /
+  `RIFE_UHD`；字段 `InterpolationSettings::m_model`（仅插帧模式生效）。
+- `interpolation_model_descriptor(model)` 单一来源：模型目录（相对
+  `bin/rife/`）、必需权重文件（相对模型目录）、`tr()` 展示名。
+
+  | 枚举 | 目录 | 必需权重文件 | 展示名 |
+  | --- | --- | --- | --- |
+  | `RIFE_V46` | `rife-v4.6` | `flownet.param/bin` | RIFE v4.6（通用） |
+  | `RIFE_ANIME` | `rife-anime` | `flownet` / `contextnet` / `fusionnet` 各 `param+bin` | RIFE Anime（动漫） |
+  | `RIFE_HD` | `rife-HD` | 同上 6 个 | RIFE HD（高清） |
+  | `RIFE_UHD` | `rife-UHD` | 同上 6 个 | RIFE UHD（超高清） |
+
+- token 互转：`interpolation_model_to_token()` / `from_token()`（`rife-v4.6` /
+  `rife-anime` / `rife-hd` / `rife-uhd`，大小写不敏感，未知回退 v4.6）；
+  `all_interpolation_models()` 顺序即 UI 顺序（v4.6 置顶）；
+  `interpolation_model_directory(model)` 取代旧无参版本。
+- 设置 dump：`interpolation_model=<token>`。
+
+### 8.2 可用性与预校验
+
+- `EngineCatalog::interpolation_available(bin, model)` /
+  `interpolation_unavailable_reason(bin, model)`：可执行文件 + 该模型目录 +
+  该模型必需权重文件（0 字节不算完整）；错误文案包含模型名与缺失文件路径。
+  旧无参接口保留为默认模型 v4.6 的薄封装。
+- 视频管线拆帧前的 RIFE 预校验与 `AppController` 开始前校验都使用**所选模型**
+  的上述判定，避免拆帧后才发现权重缺失。
+- `EngineCatalogInfo::m_interpolation_models` 逐模型下发可用性给视图：
+  `m_interpolation_available` 语义保持为「RIFE 引擎本体可用（默认模型齐全）」，
+  模型级不可用只禁用对应模型条目。
+
+### 8.3 UI 与管线
+
+- 视频设置卡插帧模式新增「插帧模型」`QComboBox`（objectName
+  `interpolationModelCombo`）：userData 承载枚举、默认 v4.6、不可用条目禁用
+  并在 tooltip 给出缺失原因；选中的模型不可用时回退 v4.6；超分模式隐藏、
+  `reset_to_defaults()` 回默认。
+- 验收钩子 `RESR_UI_INTERPOLATION_MODEL=rife-v4.6|rife-anime|rife-hd|rife-uhd`。
+- 管线：`FrameInterpolator::Options::m_model_dir` 使用所选模型目录；日志体现
+  模型 token：
+  `Video processing mode: interpolate (xN, upscale skipped, model=rife-anime, scene_threshold=0.35)`
+  与 `Interpolating video frames (interpolation mode, upscale skipped, model=..., ...)`。
+- UPSCALE 路径完全不变（插帧设置中的模型 / 阈值被忽略，`m_model` 归一化为
+  默认 v4.6、阈值 0）。
+
+## 9. 测试与验收
 
 - 转场阈值（纯逻辑，不启动引擎）：
   - `tests/test_interpolation_batching.cpp`：`FrameDecoder::frame_scene_score`
@@ -188,6 +239,14 @@
   - `tests/test_interpolation.cpp`：`clamp_scene_threshold()` 非有限 / 越界 /
     区间内、`scene_threshold_enabled()` 与 `video_processing_mode()` 等价性、
     dump token 两位小数格式、`InterpolationSettings` 默认值（OFF / 0.0）。
+- 插帧模型（纯逻辑，不启动引擎）：
+  - `tests/test_interpolation.cpp`：描述表（目录 / 必需文件 / 展示名非空、
+    v4.6 两个文件、anime/HD/UHD 六文件、未知枚举回退）、token 往返与
+    大小写 / 未知回退、`all_interpolation_models()` 顺序、模型目录路径、
+    RIFE 预校验（临时 bin 目录构造「模型目录缺失 / 权重缺失」→ 错误含模型名
+    与缺失文件）、默认值（v4.6）；
+  - `tests/test_engines.cpp`：临时 bin 布局下逐模型可用性（全可用 /
+    某模型目录缺失 / 某必需文件缺失 / 0 字节权重 / 删除 UHD 目录只影响 UHD）。
 - `tests/test_interpolation.cpp`：
   - 纯逻辑：枚举 / 倍数换算、目标帧数、帧率约分、参数矩阵、Options；
   - **互斥契约**：`video_processing_mode()` 对「视频 × 插帧关闭 / ×2 / ×4」
