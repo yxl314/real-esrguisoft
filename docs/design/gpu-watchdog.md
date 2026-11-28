@@ -1,0 +1,79 @@
+# 显卡驱动看门狗（常驻服务化守护）
+
+> 目的：本机 NVIDIA 驱动挂死后不会自愈（`TdrDelay=10` + 独显直连），整机会逐渐卡死到
+> 只能硬重启。看门狗在**挂死后 15 秒确认**，接管恢复 GPU 驱动，避免人工强制重启。
+>
+> 事故背景与并行开发纪律见 `docs/design/agent-verification-rules.md`。
+
+## 1. 组成
+
+| 文件 | 作用 |
+| --- | --- |
+| `tools/gpu-watchdog.ps1` | 常驻看门狗主程序：探活 → 15s 二次确认 → 恢复驱动 → 复验/退避重试 |
+| `tools/install-gpu-watchdog.ps1` | 安装器：注册/卸载/状态查询；把看门狗注册为 **SYSTEM 计划任务**（开机自启、最高权限、异常自动重启，等价于系统服务） |
+| `tools/gpu-recovery.ps1` | 手动恢复工具（同一套恢复动作，供人工排查时使用） |
+
+## 2. 安装（一次即可，需要管理员）
+
+```powershell
+# 安装/更新（会弹 UAC，点“是”）
+pwsh -File tools/install-gpu-watchdog.ps1
+
+# 查看任务与看门狗状态（不需要管理员）
+pwsh -File tools/install-gpu-watchdog.ps1 -Action Status
+
+# 卸载
+pwsh -File tools/install-gpu-watchdog.ps1 -Action Uninstall
+```
+
+安装内容（SYSTEM 可写路径，独立于用户会话）：
+
+- 计划任务：`RealESRGuiSoft\GpuDriverWatchdog`
+  - 运行身份 `SYSTEM`、`Highest`；触发 `AtStartup`；无执行时限；异常退出 1 分钟后自动重启；
+  - 命令：`powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File
+    C:\ProgramData\RealESRGuiSoft\watchdog\gpu-watchdog.ps1 -LogPath ...`
+- 脚本副本：`C:\ProgramData\RealESRGuiSoft\watchdog\gpu-watchdog.ps1`
+- 日志：`C:\ProgramData\RealESRGuiSoft\logs\gpu-watchdog.log`（>5MB 自动轮转）
+- 状态：`C:\ProgramData\RealESRGuiSoft\logs\gpu-watchdog-status.json`（外部可用它判断看门狗是否活着）
+
+## 3. 判定与恢复流程
+
+```
+每 5s：nvidia-smi 探活（8s 超时）
+  ├─ 正常 → 写状态 healthy（每分钟一条心跳日志）
+  └─ 失败 → 标记 suspected  →  等 15s  → 再探一次
+              ├─ 已恢复 → 记录“自发恢复”，不干预（避免误重启驱动）
+              └─ 仍失败 → 确认挂死 → 接管恢复：
+                    1) 结束残留引擎进程（realesrgan/rife/realcugan/waifu2x/realsr）
+                    2) nvidia-smi --gpu-reset（消费级卡通常不支持，尽力）
+                    3) pnputil /restart-device 重启 NVIDIA 显示设备（核心步骤）
+                    4) 兜底 Disable/Enable-PnpDevice + 重启 NVDisplay 容器服务
+                    5) 3s 后复验 nvidia-smi
+                       ├─ 恢复 → 状态 recovered，清零重试计数
+                       └─ 失败 → 指数退避（3/6/10 分钟封顶）后重试，日志给出人工处置建议
+```
+
+另外：监控 `nvlddmkm 153` 事件增量，**只告警不自动恢复**（此时 GPU 可能仍然可用，
+153 是驱动层异常计数，可作为“环境恶化”的早期信号）。
+
+## 4. 已验证行为（2026-11-28）
+
+| 用例 | 命令 | 结果 |
+| --- | --- | --- |
+| 健康检查 | `gpu-watchdog.ps1 -Once` | healthy=True，exit 0 |
+| 挂死确认 + 恢复演练 | `gpu-watchdog.ps1 -Once -DryRun -SimulateHang -HangConfirmSeconds 3` | 探活失败 → 等待确认 → 恢复（DryRun 跳过设备重启）→ 复验通过，exit 0 |
+| Windows PowerShell 5.1 兼容 | `powershell.exe -File gpu-watchdog.ps1 -Once` | 正常（SYSTEM 计划任务默认用它） |
+| 安装计划预览 | `install-gpu-watchdog.ps1 -Action Preview` | 输出任务名/身份/路径/命令 |
+| 安装状态查询 | `install-gpu-watchdog.ps1 -Action Status` | 任务状态 + 状态文件 + 日志尾部 |
+
+未在本机验证：真实的显示设备重启（需要 GPU 真实挂死 + 管理员权限；`-DryRun` 演练了
+状态机，设备重启动作与 `gpu-recovery.ps1` 共用逻辑，后者已在挂死事故中验证过 pnputil 路径）。
+
+## 5. 限制与注意事项
+
+- 看门狗需要**管理员/SYSTEM** 才能重启显示设备；普通用户运行时只监测不恢复。
+- 若内核已被拖死到无法调度任何用户态进程，看门狗也无力回天——它是最后一道防线，
+  不是绝对保险；仍应保持“子 agent 不并发跑真实引擎”等纪律。
+- 恢复过程中屏幕会闪 1~3 秒；正在运行的视频任务会失败（引擎进程被杀），这是有意的
+  取舍：保住整机 > 保住单个任务。
+- 日志路径固定为 ProgramData，若手工前台运行可用 `-LogPath` 覆盖。

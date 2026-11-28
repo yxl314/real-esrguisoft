@@ -46,23 +46,28 @@ Get-Process realesrgan-ncnn-vulkan,rife-ncnn-vulkan,realcugan-ncnn-vulkan,waifu2
 ## 5. 驱动挂死时的自愈（禁止干等人工重启）
 
 GPU 挂死的典型征兆：`nvidia-smi` 超过 10s 无响应、`nvlddmkm 153` 开始刷屏、
-引擎进程崩溃/卡死、文件访问与网络同时变慢。此时**先执行自愈脚本**，不要干等：
+引擎进程崩溃/卡死、文件访问与网络同时变慢。
+
+**长期方案（必须安装一次）**：常驻看门狗（SYSTEM 计划任务，开机自启）——
+挂死后 15s 二次确认，仍异常则自动结束残留引擎进程并重启 NVIDIA 显示设备：
 
 ```powershell
-# 状态检查（只读）
-pwsh -File tools/gpu-recovery.ps1 -StatusOnly
-
-# 执行恢复：结束残留引擎进程 → nvidia-smi --gpu-reset（尽力）→
-# pnputil /restart-device 重启 NVIDIA 显示设备（核心步骤）→ 兜底服务重启 → 复验
-# 需要管理员权限；屏幕会短暂闪烁 1-3 秒属正常
-pwsh -File tools/gpu-recovery.ps1 -Elevate
-
-# 长任务看门狗：发现 153 新增或 nvidia-smi 无响应即自动尝试恢复并退出
-pwsh -File tools/gpu-recovery.ps1 -Watch -WatchTimeoutSeconds 600
+# 安装（需要管理员，弹 UAC）
+pwsh -File tools/install-gpu-watchdog.ps1
+# 查看状态（任务是否在跑、最近恢复结果、日志尾部）
+pwsh -File tools/install-gpu-watchdog.ps1 -Action Status
 ```
 
-恢复失败（设备重启后 `nvidia-smi` 仍无响应）才建议人工重启整机；脚本退出码
-0=已恢复、2=状态异常但仍可读、3=恢复失败。脚本日志可用 `-LogPath` 落盘。
+设计与验证记录见 `docs/design/gpu-watchdog.md`。
+
+**临时手动方案**（看门狗未安装/需现场排查时）：
+
+```powershell
+pwsh -File tools/gpu-recovery.ps1 -StatusOnly     # 只读检查
+pwsh -File tools/gpu-recovery.ps1 -Elevate        # 立即恢复（可为 -Watch 长任务值班）
+```
+
+恢复失败（设备重启后 `nvidia-smi` 仍无响应）才建议人工重启整机。
 
 ## 6. Worktree 与提交纪律
 
@@ -71,3 +76,4 @@ pwsh -File tools/gpu-recovery.ps1 -Watch -WatchTimeoutSeconds 600
 - 未经主 agent 明确同意：不 `git push`、不合并到 master、不改 `CMakeLists.txt`。
 - 本机沙箱限制：引擎子进程只能写 `C:\Users\yxl\Desktop\code` 目录树内，若确需
   引擎写盘（仅主 agent 执行 E2E 时）必须把 `TEMP`/`TMP` 指向工作区内临时目录。
+
