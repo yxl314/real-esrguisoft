@@ -9,6 +9,7 @@
 #include "idialogservice.h"
 #include "logger.h"
 #include "mainviewinterface.h"
+#include "mediasettings.h"
 #include "processservice.h"
 
 #include <QDir>
@@ -575,15 +576,18 @@ AppController::on_start_requested()
 	}
 
 	LOG_INFO("Process started");
-	// 依据运行开始时的设置快照记录引擎 / 模型 / 插帧倍数，便于对照日志排查
-	// 「界面选择与实际执行不一致」类问题（多引擎 / 插帧任务状态可见性）。
+	// 依据运行开始时的设置快照记录处理方式 / 引擎 / 模型 / 插帧倍数，便于
+	// 对照日志排查「界面选择与实际执行不一致」类问题。
 	const ModelDescriptor &descriptor
 		= model_descriptor(request.m_settings.m_basic.m_model_type);
+	const VideoProcessingMode processing_mode
+		= video_processing_mode(request.m_settings);
 	const int interpolation_multiplier_value
 		= interpolation_multiplier(request.m_settings.m_interpolation.m_mode);
-	LOG_INFO(QStringLiteral("Task settings: kind=%1, engine=%2, model=%3, "
-							"scale=%4x, interpolation=x%5")
+	LOG_INFO(QStringLiteral("Task settings: kind=%1, mode=%2, engine=%3, "
+							"model=%4, scale=%5x, interpolation=x%6")
 				 .arg(media_kind_token(request.m_kind),
+					  video_processing_mode_token(processing_mode),
 					  engine_family_name(descriptor.m_engine),
 					  descriptor.m_engine_model)
 				 .arg(scale_factor_multiplier(
@@ -907,42 +911,53 @@ AppController::validate_start_request(const MediaSettings &v_settings,
 		}
 	}
 
-	// —— 多引擎 / 插帧可用性：缺失引擎在开始前阻止并给出可操作提示 ——
+	// —— 处理方式可用性：缺失引擎在开始前阻止并给出可操作提示 ——
+	// 超分与插帧互斥（一次任务只做其中一种），判定唯一来源是 domain 的
+	// video_processing_mode()，控制器不重复解释插帧枚举。
 	const QString bin_directory = ExeCommand::discover_bin_directory();
 	if (bin_directory.isEmpty())
 	{
-		*v_error = tr("未找到超分引擎目录，请检查 bin 目录，"
+		*v_error = tr("未找到引擎目录，请检查 bin 目录，"
 					  "或在设置页手动指定引擎路径");
 		return false;
 	}
-	// 所选模型 + 实际使用的倍数（模型表收敛后）权重必须齐全；旧 Real-ESRGAN
-	// 模型同样按权重文件探测（与模型层前置校验同一来源，避免拆帧后白跑）。
-	const ModelType model_type = v_settings.m_basic.m_model_type;
-	const int requested_scale = ExeCommand::model_effective_scale(
-		model_type, scale_factor_multiplier(v_settings.m_basic.m_scale_factor));
-	const QString model_reason = EngineCatalog::model_unavailable_reason(
-		bin_directory, model_type, requested_scale);
-	if (!model_reason.isEmpty())
+	const VideoProcessingMode processing_mode
+		= video_processing_mode(v_settings);
+	if (processing_mode == VideoProcessingMode::INTERPOLATE)
 	{
-		*v_error = tr("所选模型 %1 不可用：%2。\n"
-					  "请检查 bin 目录，或在「基本设置」中选择权重齐全的"
-					  "模型 / 倍数")
-					   .arg(model_descriptor(model_type).m_engine_model,
-							model_reason);
-		return false;
-	}
-	if (v_settings.m_kind == MediaKind::VIDEO
-		&& v_settings.m_interpolation.m_mode != InterpolationMode::OFF)
-	{
+		// 插帧模式不做超分：只校验 RIFE 插帧引擎与模型目录，不要求超分模型
 		const QString interpolation_reason
 			= EngineCatalog::interpolation_unavailable_reason(bin_directory);
 		if (!interpolation_reason.isEmpty())
 		{
-			*v_error = tr("已选择帧率 ×%1 插帧，但插帧不可用：%2。\n"
-						  "请安装 RIFE 插帧引擎，或把「视频插帧」改为关闭")
+			*v_error = tr("已选择「处理方式：插帧」（帧率 ×%1），"
+						  "但插帧不可用：%2。\n"
+						  "请安装 RIFE 插帧引擎，"
+						  "或把处理方式改为「超分」")
 						   .arg(interpolation_multiplier(
 							   v_settings.m_interpolation.m_mode))
 						   .arg(interpolation_reason);
+			return false;
+		}
+	}
+	else
+	{
+		// 超分模式：所选模型 + 实际使用的倍数（模型表收敛后）权重必须齐全；
+		// 旧 Real-ESRGAN 模型同样按权重文件探测（与模型层前置校验同一来源，
+		// 避免拆帧后白跑）。
+		const ModelType model_type = v_settings.m_basic.m_model_type;
+		const int requested_scale = ExeCommand::model_effective_scale(
+			model_type,
+			scale_factor_multiplier(v_settings.m_basic.m_scale_factor));
+		const QString model_reason = EngineCatalog::model_unavailable_reason(
+			bin_directory, model_type, requested_scale);
+		if (!model_reason.isEmpty())
+		{
+			*v_error = tr("所选模型 %1 不可用：%2。\n"
+						  "请检查 bin 目录，或在「基本设置」中选择权重齐全的"
+						  "模型 / 倍数")
+						   .arg(model_descriptor(model_type).m_engine_model,
+								model_reason);
 			return false;
 		}
 	}

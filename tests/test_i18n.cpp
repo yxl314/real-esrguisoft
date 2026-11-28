@@ -19,10 +19,35 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
+
+namespace
+{
+// 项目根目录：从测试可执行文件目录向上查找同时含 CMakeLists.txt 与
+// resources/i18n/app_en.ts 的目录（与其它测试的素材定位策略一致）。
+QString
+project_root()
+{
+	QDir directory(QCoreApplication::applicationDirPath());
+	while (true)
+	{
+		if (directory.exists(QStringLiteral("CMakeLists.txt"))
+			&& directory.exists(QStringLiteral("resources/i18n/app_en.ts")))
+		{
+			return directory.absolutePath();
+		}
+		if (!directory.cdUp())
+		{
+			break;
+		}
+	}
+	return QString();
+}
+} // namespace
 
 class LanguageManagerTest : public QObject
 {
@@ -43,6 +68,10 @@ class LanguageManagerTest : public QObject
 	domain_display_names_use_source_chinese();
 	void
 	multi_engine_and_interpolation_names();
+	void
+	processing_mode_contract();
+	void
+	processing_mode_ui_texts_translated();
 	void
 	set_language_persists_and_falls_back();
 	void
@@ -300,6 +329,105 @@ LanguageManagerTest::multi_engine_and_interpolation_names()
 	// MediaSettings 默认插帧为关闭（图片模式汇总后也必须是关闭）
 	MediaSettings settings;
 	QCOMPARE(settings.m_interpolation.m_mode, InterpolationMode::OFF);
+}
+
+void
+LanguageManagerTest::processing_mode_contract()
+{
+	// 视频处理方式（超分 / 插帧）互斥语义：唯一判定来源 video_processing_mode()。
+	// UI 的「处理方式」选择只换算为 m_interpolation（超分 = OFF、插帧 = X2/X4），
+	// 不新增第二套状态；这里锁定该契约与对照 token。
+	QCOMPARE(video_processing_mode_token(VideoProcessingMode::UPSCALE),
+			 QStringLiteral("upscale"));
+	QCOMPARE(video_processing_mode_token(VideoProcessingMode::INTERPOLATE),
+			 QStringLiteral("interpolate"));
+
+	MediaSettings video_settings;
+	video_settings.m_kind = MediaKind::VIDEO;
+	// 默认视频设置 = 超分模式（插帧关闭）
+	QCOMPARE(video_settings.m_interpolation.m_mode, InterpolationMode::OFF);
+	QCOMPARE(video_processing_mode(video_settings),
+			 VideoProcessingMode::UPSCALE);
+	// 插帧开启 = 插帧模式（跳过超分），×2 / ×4 同一语义
+	video_settings.m_interpolation.m_mode = InterpolationMode::X2;
+	QCOMPARE(video_processing_mode(video_settings),
+			 VideoProcessingMode::INTERPOLATE);
+	video_settings.m_interpolation.m_mode = InterpolationMode::X4;
+	QCOMPARE(video_processing_mode(video_settings),
+			 VideoProcessingMode::INTERPOLATE);
+	video_settings.m_interpolation.m_mode = InterpolationMode::OFF;
+	QCOMPARE(video_processing_mode(video_settings),
+			 VideoProcessingMode::UPSCALE);
+
+	// 图片模式不支持插帧：即使插帧设置非 OFF，也恒为超分（视图 collect_settings
+	// 会归一化为 OFF，domain 侧再做一次兜底）。
+	video_settings.m_kind = MediaKind::IMAGE;
+	video_settings.m_interpolation.m_mode = InterpolationMode::X2;
+	QCOMPARE(video_processing_mode(video_settings),
+			 VideoProcessingMode::UPSCALE);
+	// 插帧倍数语义（插帧模式输出帧率 = 原帧率 × 倍数）
+	QCOMPARE(interpolation_multiplier(InterpolationMode::X2), 2);
+	QCOMPARE(interpolation_multiplier(InterpolationMode::X4), 4);
+}
+
+void
+LanguageManagerTest::processing_mode_ui_texts_translated()
+{
+	// 「处理方式：超分 / 插帧」是视频设置卡新增的 UI 文案：必须全部进入英文
+	// 翻译源（resources/i18n/app_en.ts，.qm 由 lrelease 生成）。测试目标不链接
+	// qrc，这里直接校验翻译源文件，防止新增 tr() 文案漏翻。
+	const QString root = project_root();
+	QVERIFY2(!root.isEmpty(),
+			 "未找到包含 resources/i18n/app_en.ts 的项目根目录");
+	QFile file(QDir(root).filePath(QStringLiteral("resources/i18n/app_en.ts")));
+	QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(file.fileName()));
+	const QString content = QString::fromUtf8(file.readAll());
+	QVERIFY(!content.isEmpty());
+
+	const QStringList sources = {
+		QStringLiteral("处理方式"),
+		QStringLiteral("超分"),
+		QStringLiteral("插帧"),
+		QStringLiteral("插帧设置"),
+		QStringLiteral("输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。"),
+		QStringLiteral(
+			"插帧模式不做超分，分辨率不变；模型与放大倍数仅在超分模式使用。"),
+		QStringLiteral("未检测到 RIFE 插帧引擎，插帧模式不可用。"),
+		QStringLiteral("插帧模式不可用：%1"),
+	};
+	for (const QString &source : sources)
+	{
+		const QString marker
+			= QStringLiteral("<source>") + source + QStringLiteral("</source>");
+		const int source_index = content.indexOf(marker);
+		QVERIFY2(source_index >= 0,
+				 qPrintable(QStringLiteral("翻译源缺少文案：%1").arg(source)));
+		// 同一 message 块（<source> 之后到 </message>）必须有非空 translation；
+		// lupdate 对未翻译条目会写 type="unfinished" 的空译文。
+		const int message_end
+			= content.indexOf(QStringLiteral("</message>"), source_index);
+		QVERIFY(message_end > source_index);
+		const QString block
+			= content.mid(source_index, message_end - source_index);
+		QVERIFY2(!block.contains(QStringLiteral("type=\"unfinished\"")),
+				 qPrintable(QStringLiteral("文案未翻译：%1").arg(source)));
+		const QString open_tag = QStringLiteral("<translation>");
+		const QString close_tag = QStringLiteral("</translation>");
+		const int translation_start = block.indexOf(open_tag);
+		QVERIFY2(translation_start >= 0,
+				 qPrintable(QStringLiteral("缺英文翻译：%1").arg(source)));
+		const int translation_end = block.indexOf(close_tag, translation_start);
+		QVERIFY(translation_end > translation_start);
+		const QString translation
+			= block.mid(translation_start + open_tag.size(),
+						translation_end - translation_start - open_tag.size());
+		QVERIFY2(!translation.trimmed().isEmpty(),
+				 qPrintable(QStringLiteral("英文翻译为空：%1").arg(source)));
+	}
+
+	// 翻译资产保持「零待翻译」状态（tools/update-translations.ps1 的
+	// unfinished=0 约定）。
+	QVERIFY(!content.contains(QStringLiteral("type=\"unfinished\"")));
 }
 
 void

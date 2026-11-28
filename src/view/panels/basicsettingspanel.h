@@ -18,6 +18,10 @@
 // 全部可用模型（默认推荐 realesr-animevideov3），避免「视频页配图片模型」
 // 的歧义；两种模式的选择由 MainWindow 分别保存/恢复。
 //
+// 处理方式联动：视频处理方式为「插帧」时（VideoSettingsGroup 持有该状态），
+// 插帧模式不做超分，本卡隐藏并禁用「模型 / 放大倍数」两行，改为显示
+// 「插帧模式不做超分」提示；处理方式切回「超分」后恢复。图片模式不受影响。
+//
 // i18n：所有用户可见文案走 tr()；组合框条目用 userData 承载枚举值
 // （不再按显示文本反解），retranslate_ui() 重建条目文本并保留当前选择。
 // ============================================================================
@@ -44,6 +48,12 @@ class BasicSettingsPanel : public CardWidget
 	// 图片 / 视频模式：视频模式隐藏图片类型行并显示视频推荐提示
 	void
 	set_media_kind(MediaKind v_kind);
+
+	// 处理方式（超分 / 插帧）：插帧模式下隐藏并禁用「模型 / 放大倍数」，
+	// 改为展示「插帧模式不做超分」提示。处理方式状态由 VideoSettingsGroup
+	// 持有（经 MainWindow 联动下发），本卡只按枚举渲染，不保存第二套状态。
+	void
+	set_processing_mode(VideoProcessingMode v_mode);
 
 	// 多引擎可用性（控制器用 EngineCatalog 探测 bin 目录后下发）：
 	//   m_available_models：模型下拉只展示这些（默认倍数权重齐全）；
@@ -83,6 +93,9 @@ class BasicSettingsPanel : public CardWidget
 	refresh_video_hint();
 	void
 	refresh_engine_hint();
+	// 处理方式 / 媒体种类共同决定模型行、提示行的可见与可用状态
+	void
+	refresh_processing_mode_visibility();
 
 	// 当前模式 / 图片类型下应展示的模型（按引擎族分组顺序；已过滤不可用项）
 	QList<ModelType>
@@ -111,7 +124,10 @@ class BasicSettingsPanel : public CardWidget
 	LabeledWidget *m_scale_row;
 	HintLabel *m_video_hint;
 	HintLabel *m_engine_hint;
+	HintLabel *m_interpolation_hint;
 	MediaKind m_media_kind = MediaKind::IMAGE;
+	// 视频处理方式：插帧模式下模型 / 放大倍数不参与处理
+	VideoProcessingMode m_processing_mode = VideoProcessingMode::UPSCALE;
 	QComboBox *m_image_type_combo;
 	QComboBox *m_model_combo;
 	QComboBox *m_scale_combo;

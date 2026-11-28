@@ -132,7 +132,7 @@ BasicSettingsPanel::BasicSettingsPanel(QWidget *v_parent)
 	: CardWidget(BasicSettingsPanel::tr("基本设置"), v_parent),
 	  m_image_type_row(nullptr), m_model_row(nullptr), m_scale_row(nullptr),
 	  m_video_hint(nullptr), m_engine_hint(nullptr),
-	  m_image_type_combo(new QComboBox(this)),
+	  m_interpolation_hint(nullptr), m_image_type_combo(new QComboBox(this)),
 	  m_model_combo(new QComboBox(this)), m_scale_combo(new QComboBox(this))
 {
 	setProperty("panelName", QStringLiteral("basicSettings"));
@@ -170,6 +170,15 @@ BasicSettingsPanel::BasicSettingsPanel(QWidget *v_parent)
 									m_scale_combo, this);
 	body_layout()->addWidget(m_scale_row);
 
+	// —— 插帧模式提示（仅视频 + 插帧模式显示；此时模型 / 放大倍数不参与）——
+	m_interpolation_hint = new HintLabel(
+		BasicSettingsPanel::tr("插帧模式不做超分，分辨率不变；"
+							   "模型与放大倍数仅在超分模式使用。"),
+		this);
+	m_interpolation_hint->setWordWrap(true);
+	m_interpolation_hint->hide();
+	body_layout()->addWidget(m_interpolation_hint);
+
 	// —— 视频模式推荐提示（仅视频模式显示）——
 	m_video_hint = new HintLabel(
 		BasicSettingsPanel::tr(
@@ -186,8 +195,8 @@ BasicSettingsPanel::BasicSettingsPanel(QWidget *v_parent)
 			this, &BasicSettingsPanel::on_model_changed);
 
 	update_label_widths();
-	refresh_engine_hint();
 	refresh_video_hint();
+	refresh_processing_mode_visibility();
 
 	// 初始填充：与旧版 setupUI 相同的初始化顺序
 	on_image_type_changed();
@@ -218,7 +227,6 @@ BasicSettingsPanel::set_media_kind(MediaKind v_kind)
 	m_media_kind = v_kind;
 	const bool video_mode = (v_kind == MediaKind::VIDEO);
 	m_image_type_row->setVisible(!video_mode);
-	m_video_hint->setVisible(video_mode);
 
 	// 当前选择尽量保留；模型不在新模式列表中时由 rebuild 回退到推荐项
 	const ImageType image_type
@@ -235,8 +243,19 @@ BasicSettingsPanel::set_media_kind(MediaKind v_kind)
 	rebuild_scale_items(effective_model, scale_factor);
 	update_tooltips();
 	update_label_widths();
-	refresh_engine_hint();
 	refresh_video_hint();
+	refresh_processing_mode_visibility();
+}
+
+void
+BasicSettingsPanel::set_processing_mode(VideoProcessingMode v_mode)
+{
+	if (m_processing_mode == v_mode)
+	{
+		return;
+	}
+	m_processing_mode = v_mode;
+	refresh_processing_mode_visibility();
 }
 
 void
@@ -263,8 +282,8 @@ BasicSettingsPanel::set_engine_catalog(const EngineCatalogInfo &v_catalog)
 	rebuild_scale_items(current_model, scale_factor);
 	update_tooltips();
 	update_label_widths();
-	refresh_engine_hint();
 	refresh_video_hint();
+	refresh_processing_mode_visibility();
 }
 
 void
@@ -282,8 +301,8 @@ BasicSettingsPanel::apply(const BasicSettings &v_settings)
 		m_model_combo, preferred_model(v_settings.m_image_type));
 	rebuild_scale_items(effective_model, v_settings.m_scale_factor);
 	update_tooltips();
-	refresh_engine_hint();
 	refresh_video_hint();
+	refresh_processing_mode_visibility();
 }
 
 void
@@ -400,6 +419,13 @@ BasicSettingsPanel::refresh_engine_hint()
 	{
 		return;
 	}
+	// 插帧模式不做超分：超分引擎缺失提示与本模式无关，避免误导用户
+	if (m_media_kind == MediaKind::VIDEO
+		&& m_processing_mode == VideoProcessingMode::INTERPOLATE)
+	{
+		m_engine_hint->hide();
+		return;
+	}
 	if (!m_catalog_known)
 	{
 		m_engine_hint->hide();
@@ -444,6 +470,24 @@ BasicSettingsPanel::refresh_engine_hint()
 		+ QStringLiteral("\n") + reason_lines.join(QStringLiteral("\n")));
 	m_engine_hint->set_error(false);
 	m_engine_hint->show();
+}
+
+void
+BasicSettingsPanel::refresh_processing_mode_visibility()
+{
+	// 插帧模式：模型 / 放大倍数不参与处理（插帧为原分辨率、只提升帧率），
+	// 隐藏并禁用这两行；超分模式下恢复（图片模式不受影响）。
+	const bool interpolate
+		= (m_media_kind == MediaKind::VIDEO
+		   && m_processing_mode == VideoProcessingMode::INTERPOLATE);
+	m_model_row->setVisible(!interpolate);
+	m_scale_row->setVisible(!interpolate);
+	m_model_combo->setEnabled(!interpolate);
+	m_scale_combo->setEnabled(!interpolate);
+	m_interpolation_hint->setVisible(interpolate);
+	m_video_hint->setVisible(m_media_kind == MediaKind::VIDEO && !interpolate);
+	// 引擎缺失提示的可见性依赖处理方式（插帧模式下隐藏）
+	refresh_engine_hint();
 }
 
 QList<ModelType>
@@ -711,6 +755,9 @@ BasicSettingsPanel::retranslate_ui()
 	m_image_type_row->set_label(BasicSettingsPanel::tr("图片类型"));
 	m_model_row->set_label(BasicSettingsPanel::tr("模型"));
 	m_scale_row->set_label(BasicSettingsPanel::tr("放大倍数"));
+	m_interpolation_hint->setText(
+		BasicSettingsPanel::tr("插帧模式不做超分，分辨率不变；"
+							   "模型与放大倍数仅在超分模式使用。"));
 	// 先记住当前枚举值，再重建条目文本（含引擎分组标题），最后按 data 恢复
 	const ImageType image_type
 		= combo_enum_value(m_image_type_combo, ImageType::REAL_IMAGE);
@@ -727,6 +774,6 @@ BasicSettingsPanel::retranslate_ui()
 
 	update_tooltips();
 	update_label_widths();
-	refresh_engine_hint();
 	refresh_video_hint();
+	refresh_processing_mode_visibility();
 }

@@ -328,6 +328,10 @@ MainWindow::create_workbench_page()
 	// 模式切换：视图内部联动 + 转发接口信号
 	connect(m_function_mode, &FunctionModeGroup::mode_changed, this,
 			&MainWindow::on_mode_changed_internal);
+	// 处理方式（超分 / 插帧）切换：模型 / 放大倍数在基本设置卡，由主窗口在
+	// 视图内部联动（不经过控制器，也不新增第二套处理方式状态）
+	connect(m_video_settings, &VideoSettingsGroup::processing_mode_changed,
+			this, &MainWindow::on_processing_mode_changed);
 	connect(m_process_mode, &ProcessModeGroup::batch_mode_changed, this,
 			[this](bool v_batch)
 			{
@@ -820,7 +824,8 @@ MainWindow::setup_window_buttons()
 //   RESR_UI_SHOT = <png 路径>                  启动后自动截图并退出
 //   RESR_UI_MODEL = <引擎模型名>               选中指定模型（多引擎回归）
 //   RESR_UI_IMAGE_TYPE = real|anime            切换图片类型（影响可选模型）
-//   RESR_UI_INTERPOLATION = off|x2|x4          选中指定插帧档位
+//   RESR_UI_PROCESSING_MODE = upscale|interpolate  切换视频处理方式
+//   RESR_UI_INTERPOLATION = off|x2|x4          兼容旧钩子；x2/x4 隐含插帧模式
 //   RESR_UI_LANG_SWITCH = zh|en                运行时切换语言（验证保留选择）
 //   RESR_UI_MODEL_POPUP = 1                    截图时展开模型下拉（核对分组）
 //   RESR_UI_DUMP_SETTINGS = <txt 路径>         导出 collect_settings() 快照
@@ -855,26 +860,30 @@ MainWindow::apply_debug_hooks()
 	// 多引擎 / 插帧视觉回归：
 	//   RESR_UI_IMAGE_TYPE = real|anime      切换图片类型（影响可选模型分组）
 	//   RESR_UI_MODEL = <引擎模型名>       选中指定模型（如 models-se / models-cunet）
-	//   RESR_UI_INTERPOLATION = off|x2|x4  选中指定插帧档位
+	//   RESR_UI_PROCESSING_MODE = upscale|interpolate  切换处理方式（超分/插帧）
+	//   RESR_UI_INTERPOLATION = off|x2|x4  兼容旧钩子：x2/x4 切插帧模式并选倍数
 	//   RESR_UI_MODEL_POPUP = 1            截图时展开模型下拉（同屏核对引擎分组）
 	// 选择动作排到事件循环首拍：此时控制器已完成 EngineCatalog 探测，模型下拉
 	// 条目才是真实可用列表。
 	const QString debug_image_type
 		= qEnvironmentVariable("RESR_UI_IMAGE_TYPE").trimmed().toLower();
 	const QString debug_model = qEnvironmentVariable("RESR_UI_MODEL").trimmed();
+	const QString debug_processing_mode
+		= qEnvironmentVariable("RESR_UI_PROCESSING_MODE").trimmed().toLower();
 	const QString debug_interpolation
 		= qEnvironmentVariable("RESR_UI_INTERPOLATION").trimmed().toLower();
 	// RESR_UI_LANG_SWITCH = zh|en：在选择之后做一次运行时语言切换，验证
-	// retranslate_ui() 重建条目时保留当前模型 / 倍数 / 插帧选择。
+	// retranslate_ui() 重建条目时保留当前模型 / 倍数 / 处理方式 / 插帧选择。
 	const QString debug_language_switch
 		= qEnvironmentVariable("RESR_UI_LANG_SWITCH").trimmed().toLower();
 	if (!debug_image_type.isEmpty() || !debug_model.isEmpty()
-		|| !debug_interpolation.isEmpty() || !debug_language_switch.isEmpty())
+		|| !debug_processing_mode.isEmpty() || !debug_interpolation.isEmpty()
+		|| !debug_language_switch.isEmpty())
 	{
 		QTimer::singleShot(
 			0, this,
-			[this, debug_image_type, debug_model, debug_interpolation,
-			 debug_language_switch]()
+			[this, debug_image_type, debug_model, debug_processing_mode,
+			 debug_interpolation, debug_language_switch]()
 			{
 				QComboBox *image_type_combo = findChild<QComboBox *>(
 					QStringLiteral("basicImageTypeCombo"));
@@ -905,22 +914,52 @@ MainWindow::apply_debug_hooks()
 						}
 					}
 				}
+				// 处理方式（超分 / 插帧）与插帧倍数：两者共同决定视频设置卡
+				// 展示哪些行。RESR_UI_INTERPOLATION 保留旧语义（x2 / x4 隐含
+				// 切到插帧模式），便于既有视觉回归脚本平滑迁移。
+				QComboBox *processing_mode_combo = findChild<QComboBox *>(
+					QStringLiteral("processingModeCombo"));
 				QComboBox *interpolation_combo = findChild<QComboBox *>(
 					QStringLiteral("interpolationCombo"));
-				if (interpolation_combo != nullptr
-					&& !debug_interpolation.isEmpty())
+				VideoProcessingMode processing_mode
+					= VideoProcessingMode::UPSCALE;
+				bool processing_mode_set = false;
+				InterpolationMode interpolation_mode = InterpolationMode::X2;
+				bool interpolation_set = false;
+				if (!debug_processing_mode.isEmpty())
 				{
-					InterpolationMode mode = InterpolationMode::OFF;
-					if (debug_interpolation == QStringLiteral("x2"))
+					processing_mode
+						= debug_processing_mode == QStringLiteral("interpolate")
+							  ? VideoProcessingMode::INTERPOLATE
+							  : VideoProcessingMode::UPSCALE;
+					processing_mode_set = true;
+				}
+				if (!debug_interpolation.isEmpty())
+				{
+					processing_mode
+						= debug_interpolation == QStringLiteral("off")
+							  ? VideoProcessingMode::UPSCALE
+							  : VideoProcessingMode::INTERPOLATE;
+					processing_mode_set = true;
+					interpolation_mode
+						= debug_interpolation == QStringLiteral("x4")
+							  ? InterpolationMode::X4
+							  : InterpolationMode::X2;
+					interpolation_set = true;
+				}
+				if (processing_mode_combo != nullptr && processing_mode_set)
+				{
+					const int index = processing_mode_combo->findData(
+						static_cast<int>(processing_mode));
+					if (index >= 0)
 					{
-						mode = InterpolationMode::X2;
+						processing_mode_combo->setCurrentIndex(index);
 					}
-					else if (debug_interpolation == QStringLiteral("x4"))
-					{
-						mode = InterpolationMode::X4;
-					}
-					const int index
-						= interpolation_combo->findData(static_cast<int>(mode));
+				}
+				if (interpolation_combo != nullptr && interpolation_set)
+				{
+					const int index = interpolation_combo->findData(
+						static_cast<int>(interpolation_mode));
 					if (index >= 0)
 					{
 						interpolation_combo->setCurrentIndex(index);
@@ -1066,6 +1105,11 @@ MainWindow::apply_debug_hooks()
 				{
 					QTextStream stream(&dump_file);
 					stream << "kind=" << media_kind_token(settings.m_kind)
+						   << "\n";
+					// 处理方式由 domain 从插帧设置推导（互斥语义的单一来源）
+					stream << "processing_mode="
+						   << video_processing_mode_token(
+								  video_processing_mode(settings))
 						   << "\n";
 					stream << "image_type="
 						   << static_cast<int>(settings.m_basic.m_image_type)
@@ -1311,6 +1355,14 @@ MainWindow::on_mode_changed_internal(MediaKind v_kind)
 	}
 	m_video_settings->set_controls_visible(video_mode);
 	m_video_settings->setVisible(video_mode);
+	// 处理方式只在视频模式生效：图片模式按超分渲染（恢复模型 / 放大倍数），
+	// 进入视频模式时按视频设置卡当前的处理方式联动插帧模式布局。
+	if (m_basic != nullptr)
+	{
+		m_basic->set_processing_mode(video_mode
+										 ? m_video_settings->processing_mode()
+										 : VideoProcessingMode::UPSCALE);
+	}
 	m_preview->set_media_kind(v_kind);
 	m_advanced->apply_media_kind(v_kind);
 	// 图片模式右栏只有基本/高级两张卡，默认展开高级补齐高度并露出输出格式；
@@ -1331,6 +1383,18 @@ MainWindow::on_mode_changed_internal(MediaKind v_kind)
 	update_mode_hint();
 	update_task_chip();
 	emit mode_changed(v_kind);
+}
+
+void
+MainWindow::on_processing_mode_changed(VideoProcessingMode v_mode)
+{
+	// 插帧模式不做超分：基本设置卡隐藏 / 禁用模型与放大倍数。处理方式状态
+	// 只保存在视频设置卡（最终映射为 MediaSettings::m_interpolation），这里
+	// 仅把同一枚举转发给基本设置卡渲染。
+	if (m_basic != nullptr)
+	{
+		m_basic->set_processing_mode(v_mode);
+	}
 }
 
 void
@@ -1987,6 +2051,8 @@ MainWindow::reset_to_defaults()
 	m_video_settings->reset_to_defaults();
 	m_video_settings->set_controls_visible(false);
 	m_video_settings->setVisible(false);
+	// 处理方式复位为「超分」：基本设置卡恢复模型与放大倍数
+	m_basic->set_processing_mode(VideoProcessingMode::UPSCALE);
 	m_image_basic = m_basic->collect();
 	m_video_basic = BasicSettings();
 	m_video_basic.m_image_type = ImageType::ANIME_IMAGE;
@@ -2015,11 +2081,16 @@ MainWindow::collect_settings() const
 								  : ProcessMode::SINGLE_FILE;
 	settings.m_video_encoding = m_video_settings->encoding();
 	settings.m_video_quality = m_video_settings->quality();
-	// 插帧仅视频模式有效：图片模式即使视频设置卡保留了上次选择也按关闭汇总，
-	// 避免图片任务误带插帧设置（控制器侧还会再兜底归一化一次）。
-	settings.m_interpolation.m_mode = (settings.m_kind == MediaKind::VIDEO)
-										  ? m_video_settings->interpolation()
-										  : InterpolationMode::OFF;
+	// 视频处理方式（超分 / 插帧）是互斥的功能划分，语义由 domain
+	// video_processing_mode() 保证：插帧模式 = m_interpolation 非 OFF（跳过
+	// 超分），超分模式 = OFF；图片模式不支持插帧，恒为超分。
+	// 处理方式只有视频设置卡一处 UI 状态，这里不另造状态，只换算为插帧枚举。
+	settings.m_interpolation.m_mode
+		= (settings.m_kind == MediaKind::VIDEO
+		   && m_video_settings->processing_mode()
+				  == VideoProcessingMode::INTERPOLATE)
+			  ? m_video_settings->interpolation()
+			  : InterpolationMode::OFF;
 	return settings;
 }
 

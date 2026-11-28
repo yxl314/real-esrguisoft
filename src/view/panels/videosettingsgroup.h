@@ -4,13 +4,18 @@
 // ============================================================================
 // 视图层 - 视频设置卡（cc-switch v4 卡片体系）
 //
-// 编码格式 / 编码质量 / 视频插帧三行表单 + 卡头「恢复视频默认设置」图标按钮；
-// 图片模式下隐藏这些行、显示「仅视频模式可用」提示（卡片外壳保留，避免布局
-// 跳动）。插帧下拉为「关闭 / 帧率 ×2 / 帧率 ×4」，说明文字提示输出帧率 =
-// 原帧率 × 倍数；RIFE 插帧引擎缺失时禁用该行并给出安装提示。
+// 「处理方式：超分 / 插帧」是视频处理的**功能划分**（两选一，默认超分）：
+// 超分与插帧互斥，语义由领域 video_processing_mode() 保证（插帧开启即跳过
+// 超分），本卡不保存第二套处理方式状态 —— 组合框的 UI 选择只映射为
+// MediaSettings::m_interpolation（超分 → OFF；插帧 → X2 / X4）。
+//   - 超分模式：隐藏插帧设置行；模型 / 放大倍数由基本设置卡展示；
+//   - 插帧模式：展示「插帧设置」行（帧率 ×2 / ×4，默认 ×2）与输出语义提示，
+//     基本设置卡隐藏（并禁用）模型 / 放大倍数。
+// 编码格式 / 编码质量在两种处理方式下均可见，切换处理方式不改变其选择。
 //
-// i18n：文案走 tr()；组合框条目用 userData 承载枚举（编码名不翻译，改为 data
-// 后不再按显示文本反解），retranslate_ui() 重建条目文本并保留当前选择。
+// 图片模式下整卡隐藏（卡片外壳保留），RIFE 插帧引擎缺失时禁用「插帧」选项、
+// 回退超分并给出安装提示。i18n：文案走 tr()；组合框条目用 userData 承载枚举
+// （不按显示文本反解），retranslate_ui() 重建条目文本并保留当前选择。
 // ============================================================================
 
 #include "card_widget.h"
@@ -29,20 +34,23 @@ class VideoSettingsGroup : public CardWidget
   public:
 	explicit VideoSettingsGroup(QWidget *v_parent = nullptr);
 
+	// 处理方式：超分（默认）/ 插帧（两选一）
+	VideoProcessingMode
+	processing_mode() const;
 	VideoEncoding
 	encoding() const;
 	VideoQuality
 	quality() const;
-	// 视频插帧（图片模式忽略；关闭 / 帧率 ×2 / 帧率 ×4）
+	// 插帧设置：超分模式恒为 OFF；插帧模式为 X2 / X4（默认 X2）
 	InterpolationMode
 	interpolation() const;
 
-	// 图片模式下隐藏编码 / 插帧相关控件、显示提示（卡片外壳保留）
+	// 图片模式下隐藏编码 / 处理方式 / 插帧相关控件、显示提示（卡片外壳保留）
 	void
 	set_controls_visible(bool v_visible);
 
 	// RIFE 插帧引擎可用性（控制器探测 bin 目录后下发）：
-	// 不可用时禁用插帧下拉、回退「关闭」并显示安装 / 权重缺失原因。
+	// 不可用时禁用「插帧」选项、回退超分并显示安装 / 权重缺失原因。
 	void
 	set_interpolation_availability(bool v_available, const QString &v_reason);
 
@@ -50,18 +58,32 @@ class VideoSettingsGroup : public CardWidget
 	void
 	retranslate_ui();
 
+  signals:
+	// 处理方式切换（基本设置卡据此隐藏 / 恢复模型与放大倍数）
+	void
+	processing_mode_changed(VideoProcessingMode v_mode);
+
   public slots:
 	void
 	reset_to_defaults();
 
+  private slots:
+	void
+	on_processing_mode_changed();
+
   private:
 	// 重建组合框条目（itemData 承载枚举；QSignalBlocker 包裹）
+	void
+	rebuild_processing_mode_items(VideoProcessingMode v_select);
 	void
 	rebuild_encoding_items(VideoEncoding v_select);
 	void
 	rebuild_quality_items(VideoQuality v_select);
 	void
 	rebuild_interpolation_items(InterpolationMode v_select);
+	// 处理方式 / 图片模式 / 引擎可用性共同决定各行的可见与可用状态
+	void
+	refresh_processing_mode_visibility();
 	void
 	refresh_interpolation_hint();
 	void
@@ -70,14 +92,17 @@ class VideoSettingsGroup : public CardWidget
 	update_label_widths();
 
 	ActionButton *m_refresh_btn;
+	LabeledWidget *m_processing_mode_row;
 	LabeledWidget *m_encoding_row;
 	LabeledWidget *m_quality_row;
 	LabeledWidget *m_interpolation_row;
+	QComboBox *m_processing_mode_combo;
 	QComboBox *m_encoding_combo;
 	QComboBox *m_quality_combo;
 	QComboBox *m_interpolation_combo;
 	HintLabel *m_image_mode_hint;
 	HintLabel *m_interpolation_hint;
+	HintLabel *m_interpolation_install_hint;
 	bool m_controls_visible;
 	// 默认 true：控制器 initialize() 会在窗口显示前下发真实探测结果
 	bool m_interpolation_available = true;

@@ -147,6 +147,9 @@ class MainWindow : public IMainView
 	on_nav_activated(const QString &v_id);
 	void
 	on_mode_changed_internal(MediaKind v_kind);
+	// 视频处理方式（超分 / 插帧）切换：联动基本设置卡隐藏 / 恢复模型与倍数
+	void
+	on_processing_mode_changed(VideoProcessingMode v_mode);
 	void
 	on_theme_changed();
 	void
