@@ -242,3 +242,8 @@
   `interpolation_model_multiplier_capability()`（含越界枚举回退 v4.6 能力）；
 - 真实引擎验收（详见 `docs/design/interpolation.md` §10.3）：anime ×2 转场保持
   成功、anime ×4 被预检拦截、v4.6 ×4 回归成功。
+## 12. 后续 UI 整合
+
+插帧相关控件已随 UI 双入口改造（task-11，见 `docs/design/ui-redesign-nav-split.md`）
+收敛到侧栏「插帧处理」页；本文档 §1 中「处理方式：超分/插帧（互斥）」的界面下拉已移除
+（控件保留为内部状态、不再展示），领域层 `video_processing_mode()` 契约不变。

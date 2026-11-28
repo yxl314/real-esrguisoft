@@ -314,3 +314,14 @@ video2x（C++ 重写版）在 `libvideo2x.cpp` 内做场景检测：`--scene-thr
 
 阈值敏感性提示：0.35 未命中该硬切（实测分数 0.321），0.30 命中。也就是说转场阈值是
 「大于阈值才命中」，按素材差异程度调整；渐变 / 闪白可能误判，建议先用代表性片段试跑。
+## 11. UI 入口（2026-11-28 起）
+
+界面已按功能入口重构为侧栏「超分处理 / 插帧处理」双入口（见
+`docs/design/ui-redesign-nav-split.md` 与 `docs/design/ui-redesign.md`）：插帧相关控件
+（插帧设置 / 插帧模型 / 转场阈值）只在「插帧处理」页展示，超分页不提供插帧入口，
+不再有页面内的「处理方式：超分/插帧」下拉（该下拉控件保留为内部状态、仅隐藏）。
+
+领域契约完全不变：`MediaSettings::m_interpolation`（mode/model/scene_threshold）仍是唯一
+插帧状态来源，`video_processing_mode()` 仍按 `m_interpolation.m_mode != OFF` 判定
+INTERPOLATE；`collect_settings()` 在插帧页写回 `m_kind = VIDEO` 与插帧参数，在超分页把
+`m_interpolation` 归一化为 OFF。日志 / dump / 验收钩子语义见 ui-redesign 文档。
