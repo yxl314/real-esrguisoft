@@ -7,7 +7,8 @@
 //   2. 执行器错误路径（不启动引擎）：引擎缺失、输入帧目录为空 / 帧数不足 /
 //      帧尺寸不一致时给出可读错误；
 //   3. 真实引擎用例（设置 RESR_TEST_ENGINE=1 且 bin/rife 可用时运行）：
-//      6 帧 PNG → 2 倍 12 帧 / 4 倍 24 帧，帧数 / 命名 / 进度断言；取消语义。
+//      8 帧 PNG → 2 倍 16 帧 / 4 倍 32 帧，帧数 / 命名 / 进度断言；取消 / 暂停 /
+//      崩溃重试用例。
 //
 // 真实引擎用例默认 QSKIP（与 test_pipeline.cpp 的 engine_available() 语义一致）。
 // ============================================================================
@@ -585,9 +586,9 @@ InterpolationTest::real_engine_interpolation_2x()
 	const QString output_dir
 		= path_in_dir(test_work_dir(), QStringLiteral("real-2x-output"));
 	QString decode_error;
-	QVERIFY2(decode_frames(frames_dir, 6, &decode_error),
+	QVERIFY2(decode_frames(frames_dir, 8, &decode_error),
 			 qPrintable(decode_error));
-	QCOMPARE(frame_files(frames_dir).size(), 6);
+	QCOMPARE(frame_files(frames_dir).size(), 8);
 	// 输出目录必须由执行器创建（引擎本身不会创建输出目录）
 	QDir(output_dir).removeRecursively();
 
@@ -603,18 +604,18 @@ InterpolationTest::real_engine_interpolation_2x()
 	options.m_model_dir = interpolation_model_dir();
 	options.m_thread_count = safe_default_thread_count();
 	options.m_multiplier = 2;
-	options.m_expected_frames = 12;
+	options.m_expected_frames = 16;
 
 	const FrameInterpolator::Result result
 		= interpolator.run(interpolation_executable(), options);
 	QVERIFY2(result.m_ok, qPrintable(result.m_error));
-	QCOMPARE(result.m_frames_written, 12);
+	QCOMPARE(result.m_frames_written, 16);
 
-	// 产物命名与 FrameDecoder / VideoEncoder 兼容：frame00000001..12.png
+	// 产物命名与 FrameDecoder / VideoEncoder 兼容：frame00000001..16.png
 	const QStringList frames = frame_files(output_dir);
-	QCOMPARE(frames.size(), 12);
+	QCOMPARE(frames.size(), 16);
 	QCOMPARE(frames.first(), QStringLiteral("frame00000001.png"));
-	QCOMPARE(frames.last(), QStringLiteral("frame00000012.png"));
+	QCOMPARE(frames.last(), QStringLiteral("frame00000016.png"));
 	for (const QString &name : frames)
 	{
 		QVERIFY2(QFileInfo(path_in_dir(output_dir, name)).size() > 0,
@@ -629,13 +630,13 @@ InterpolationTest::real_engine_interpolation_2x()
 	QVERIFY(!output_first.isNull());
 	QCOMPARE(output_first.size(), input_first.size());
 
-	// 进度：0/total 起步、12/12 收尾；总帧数始终为期望值
+	// 进度：0/total 起步、16/16 收尾；总帧数始终为期望值
 	QVERIFY(!progress_calls.isEmpty());
-	QCOMPARE(progress_calls.first(), qMakePair(0, 12));
-	QCOMPARE(progress_calls.last(), qMakePair(12, 12));
+	QCOMPARE(progress_calls.first(), qMakePair(0, 16));
+	QCOMPARE(progress_calls.last(), qMakePair(16, 16));
 	for (const QPair<int, int> &call : progress_calls)
 	{
-		QCOMPARE(call.second, 12);
+		QCOMPARE(call.second, 16);
 	}
 }
 
