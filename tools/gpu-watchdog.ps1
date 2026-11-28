@@ -30,11 +30,12 @@ param(
 	[int]$IntervalSeconds = 5,
 	[int]$HangConfirmSeconds = 15,
 	[int]$RecoveryCooldownSeconds = 180,
-	[int]$Event153WindowSeconds = 60,
-	[int]$Event153Threshold = 8,
+	[int]$Event153WindowSeconds = 90,
+	[int]$Event153Threshold = 12,
 	[switch]$NoProactiveRecovery,
 	[switch]$SimulateEvent153Burst,
 	[int]$MaxIterations = 0,
+	[int]$DegradedEscalationSeconds = 600,
 	[string]$LogPath = '',
 	[string]$StatusPath = '',
 	[switch]$DryRun,
@@ -167,12 +168,28 @@ function Test-GpuHealthy([int]$timeoutSeconds = 8)
 	$detail = ''
 	try
 	{
-		$detail = (Get-Content $tempOut -ErrorAction SilentlyContinue | Select-Object -First 1)
+		$outText = ''
+		if (Test-Path $tempOut) { $outText = (Get-Content $tempOut -Raw -ErrorAction SilentlyContinue) }
+		$errText = ''
+		if (Test-Path "$tempOut.err") { $errText = (Get-Content "$tempOut.err" -Raw -ErrorAction SilentlyContinue) }
+		$detail = (($outText + ' ' + $errText).Trim() -replace "`r?`n", ' ')
 	}
 	catch { }
-	if ([string]::IsNullOrWhiteSpace($detail))
+	$exitCode = $process.ExitCode
+	# 严格判定：nvidia-smi 必须返回真实 GPU 信息；NVML 初始化失败 / 权限不足 / 未找到设备
+	# 都视为「不健康」。2026-11-28 实测：旧实现把 "Failed to initialize NVML" 当成健康，
+	# 导致主动恢复后误报成功、显示设备停留在 Code 43。
+	if ($exitCode -ne 0)
 	{
-		return @{ Healthy = $false; Detail = "nvidia-smi 无输出（退出码 $($process.ExitCode)）" }
+		return @{ Healthy = $false; Detail = ("nvidia-smi 退出码 {0}：{1}" -f $exitCode, $detail) }
+	}
+	if ([string]::IsNullOrWhiteSpace($detail) -or $detail -notmatch 'NVIDIA')
+	{
+		return @{ Healthy = $false; Detail = ("nvidia-smi 无有效 GPU 信息：{0}" -f $detail) }
+	}
+	if ($detail -match '(?i)failed|not found|not supported|insufficient|unable to')
+	{
+		return @{ Healthy = $false; Detail = ("nvidia-smi 报告错误：{0}" -f $detail) }
 	}
 	return @{ Healthy = $true; Detail = $detail.Trim() }
 }
@@ -441,29 +458,30 @@ while (-not $exitRequested)
 				Write-Log 'WARN' ("已结束残留引擎进程 {0} 个；观察 {1}s 是否回落" -f $killed, $HangConfirmSeconds)
 				Write-Status 'degraded' ("153 前兆 {0}/{1}s，已降载" -f $script:Event153Rate, $Event153WindowSeconds)
 			}
-			elseif ($health.Healthy -and $script:DegradedSince -and ($now - $script:DegradedSince).TotalSeconds -ge $HangConfirmSeconds)
+			elseif ($health.Healthy -and $script:DegradedSince)
 			{
-				if (($now - $script:LastProactiveRecoveryAt).TotalSeconds -ge $RecoveryCooldownSeconds)
+				$degradedSeconds = ($now - $script:DegradedSince).TotalSeconds
+				$rateStillHigh = $script:Event153Rate -ge $Event153Threshold
+				if ($degradedSeconds -ge $DegradedEscalationSeconds -and $rateStillHigh -and
+					($now - $script:LastProactiveRecoveryAt).TotalSeconds -ge $RecoveryCooldownSeconds)
 				{
-					Write-Log 'ERROR' '153 前兆持续未回落，主动重启 NVIDIA 显示设备（此时 GPU 仍可响应，风险低于等挂死）'
+					# 降载后前兆长时间不回落 → 才升级为重启显示设备。
+					# v2.0 曾在"探活仍正常"时 15s 就重启设备，实测可能把显卡留在 Code 43；
+					# v2.1 规则：探活正常时只降载观察，不轻易重置设备。
+					Write-Log 'ERROR' ("153 前兆持续 {0:N0}s 未回落，升级为重启 NVIDIA 显示设备" -f $degradedSeconds)
 					$script:LastProactiveRecoveryAt = $now
-					Write-Status 'recovering' '153 前兆持续，主动恢复'
+					Write-Status 'recovering' '153 前兆持续，升级恢复'
 					$proactiveOk = Invoke-GpuRecovery
 					$script:Event153Burst.Clear()
 					$script:Event153Rate = 0
-					Write-Status $(if ($proactiveOk) { 'recovered' } else { 'recovery_failed' }) '前兆阶段主动恢复'
+					Write-Status $(if ($proactiveOk) { 'recovered' } else { 'recovery_failed' }) '前兆阶段升级恢复'
 				}
-				else
+				elseif (((Get-Date) - $script:LastCooldownWarnAt).TotalSeconds -ge 60)
 				{
-					if (((Get-Date) - $script:LastCooldownWarnAt).TotalSeconds -ge 60)
-					{
-						Write-Log 'WARN' ("153 前兆持续但处于恢复冷却期（{0}s），仅告警（速率 {1}）" -f $RecoveryCooldownSeconds, $script:Event153Rate)
-						$script:LastCooldownWarnAt = Get-Date
-					}
-					Write-Status 'degraded' ("153 前兆持续（冷却期），速率 {0}" -f $script:Event153Rate)
+					Write-Log 'WARN' ("驱动前兆持续（{0:N0}s，速率 {1}）：已降载观察中，探活仍正常，暂不重启显示设备" -f $degradedSeconds, $script:Event153Rate)
+					$script:LastCooldownWarnAt = Get-Date
+					Write-Status 'degraded' ("153 前兆持续（{0:N0}s），已降载观察" -f $degradedSeconds)
 				}
-				# 保持 degraded：只有速率回落到阈值一半以下才清除状态，避免每轮重复降载
-				$script:DegradedSince = $now
 			}
 		}
 		elseif ($script:Degraded -and $script:Event153Rate -lt [Math]::Max(1, [int]($Event153Threshold / 2)))
@@ -521,3 +539,4 @@ while (-not $exitRequested)
 		Start-Sleep -Seconds 10
 	}
 }
+

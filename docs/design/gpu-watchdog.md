@@ -125,3 +125,34 @@ pwsh -File tools/install-gpu-watchdog.ps1 -Action Uninstall
 显示设备 → [DryRun] 跳过设备操作 → 驱动已恢复 → 冷却期仅告警 → 达到 -MaxIterations 退出`。
 
 `-Once` 健康检查、Windows PowerShell 5.1 兼容与安装器 Preview/Status 仍通过。
+
+## 8. v2.1 修正：禁止「探活正常时立即重启设备」+ 严格恢复校验（2026-11-28 第二次事故）
+
+### 8.1 发生了什么
+
+- 19:48 主 agent 做真实引擎 E2E 期间，v2.0 看门狗按设定在 153 达到 8 条/60s 时降载，15s 后
+  （探活仍正常）主动重启显示设备；
+- 恢复后的校验把 `Failed to initialize NVML: Not Found` 当作健康（旧实现只看「有输出」），
+  于是日志报「驱动已恢复」，但实际设备进入 **Code 43（Error）**、GPU 不可用，直到 19:53
+  用 `tools/gpu-recovery.ps1` 提权 Disable/Enable 才恢复；
+- 根因两个：①「探活正常 + 153 风暴」不足以证明设备需要重置；②恢复校验过松。
+
+### 8.2 v2.1 规则
+
+1. **严格健康判定**：`nvidia-smi` 必须退出码 0、输出含真实 `NVIDIA` GPU 信息，且不含
+   `failed / not found / not supported / insufficient / unable to`；NVML 初始化失败、
+   权限不足一律判为不健康（两个脚本都改了）；
+2. **两级前兆处理**：
+   - 第一级（153 ≥ 阈值）：**只降载**——结束残留引擎进程 + 状态 `degraded` + 观察；
+     **探活正常时不再立即重启设备**；
+   - 第二级（前兆持续 ≥ `-DegradedEscalationSeconds`，默认 600s，且速率仍高）：才升级为
+     重启显示设备；恢复必须通过严格校验，失败则 `recovery_failed` + 退避重试，绝不误报成功；
+3. **默认阈值放宽**：窗口 90s、阈值 12 条（原 60s/8 条），避免把正常真实引擎负载误判为风暴；
+4. 演练命令：`-DryRun -SimulateEvent153Burst -Event153Threshold 6 -DegradedEscalationSeconds 4`
+   → 日志应依次出现「前兆→降载→观察（不重启）→ 持续 Ns 未回落 → 升级恢复 → 严格校验」。
+
+### 8.3 教训
+
+- 探测到「驱动可能不稳」时，**先减载、后恢复**：停掉引擎通常已能止损，重置设备是最后手段；
+- 恢复动作必须有独立、严格的成功校验，否则会把「设备处于 Code 43」误报为「已恢复」；
+- 真实引擎 E2E 与看门狗同机运行时，E2E 被降载打断属预期保护（见验证纪律 §5.1）。

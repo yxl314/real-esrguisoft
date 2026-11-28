@@ -85,10 +85,32 @@ function Test-NvidiaSmiHealthy([int]$timeoutSeconds = 10)
 		try { $process.Kill() } catch { }
 		return @{ Healthy = $false; Detail = "nvidia-smi 超过 ${timeoutSeconds}s 无响应（判定驱动挂死）" }
 	}
-	$detail = (Get-Content $tempOut -ErrorAction SilentlyContinue | Select-Object -First 1)
-	if ([string]::IsNullOrWhiteSpace($detail))
+	$detail = ''
+	$errText = ''
+	if (Test-Path $tempOut) { $detail = (Get-Content $tempOut -Raw -ErrorAction SilentlyContinue) }
+	if (Test-Path "$tempOut.err") { $errText = (Get-Content "$tempOut.err" -Raw -ErrorAction SilentlyContinue) }
+	$detail = (($detail + ' ' + $errText).Trim() -replace "`r?`n", ' ')
+	$exitCode = $null
+	try
 	{
-		return @{ Healthy = $false; Detail = "nvidia-smi 无输出（退出码 $($process.ExitCode)）" }
+		$process.WaitForExit()
+		$process.Refresh()
+		$exitCode = $process.ExitCode
+	}
+	catch { }
+	# 严格判定（2026-11-28 修正）：NVML 初始化失败 / 权限不足 / 无 GPU 信息都视为不健康。
+	# 旧实现只看"输出非空"，曾把 "Failed to initialize NVML" 当成健康，导致设备停在 Code 43。
+	if ($null -ne $exitCode -and $exitCode -ne 0)
+	{
+		return @{ Healthy = $false; Detail = ("nvidia-smi 退出码 {0}：{1}" -f $exitCode, $detail) }
+	}
+	if ([string]::IsNullOrWhiteSpace($detail) -or $detail -notmatch 'NVIDIA')
+	{
+		return @{ Healthy = $false; Detail = ("nvidia-smi 无有效 GPU 信息：{0}" -f $detail) }
+	}
+	if ($detail -match '(?i)failed|not found|not supported|insufficient|unable to')
+	{
+		return @{ Healthy = $false; Detail = ("nvidia-smi 报告错误：{0}" -f $detail) }
 	}
 	return @{ Healthy = $true; Detail = $detail.Trim() }
 }
@@ -337,3 +359,5 @@ if ($final.Healthy)
 }
 Write-Log '恢复失败：GPU 仍无响应。建议：1) 再等 30s 重试本脚本；2) 结束 VM/GamePP 等占用；3) 仍失败再人工重启'
 exit 3
+
+
