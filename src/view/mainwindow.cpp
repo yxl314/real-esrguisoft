@@ -19,8 +19,10 @@
 #include "logger.h"
 #include "section_title.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDebug>
 #include <QCoreApplication>
 #include <QMetaObject>
@@ -34,6 +36,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QSignalBlocker>
@@ -813,6 +816,11 @@ MainWindow::setup_window_buttons()
 //   RESR_UI_BATCH = 1                          单文件 / 批量模式批量态
 //   RESR_UI_WIDTH / RESR_UI_HEIGHT             截图窗口尺寸（最小 1000×640）
 //   RESR_UI_SHOT = <png 路径>                  启动后自动截图并退出
+//   RESR_UI_MODEL = <引擎模型名>               选中指定模型（多引擎回归）
+//   RESR_UI_IMAGE_TYPE = real|anime            切换图片类型（影响可选模型）
+//   RESR_UI_INTERPOLATION = off|x2|x4          选中指定插帧档位
+//   RESR_UI_LANG_SWITCH = zh|en                运行时切换语言（验证保留选择）
+//   RESR_UI_MODEL_POPUP = 1                    截图时展开模型下拉（核对分组）
 // 设计目的：让 UI 视觉回归不依赖窗口句柄 / 前台焦点，可在任意 CI 环境跑。
 // ---------------------------------------------------------------------------
 void
@@ -841,9 +849,109 @@ MainWindow::apply_debug_hooks()
 		m_process_mode->set_batch_mode(true);
 	}
 
+	// 多引擎 / 插帧视觉回归：
+	//   RESR_UI_IMAGE_TYPE = real|anime      切换图片类型（影响可选模型分组）
+	//   RESR_UI_MODEL = <引擎模型名>       选中指定模型（如 models-se / models-cunet）
+	//   RESR_UI_INTERPOLATION = off|x2|x4  选中指定插帧档位
+	//   RESR_UI_MODEL_POPUP = 1            截图时展开模型下拉（同屏核对引擎分组）
+	// 选择动作排到事件循环首拍：此时控制器已完成 EngineCatalog 探测，模型下拉
+	// 条目才是真实可用列表。
+	const QString debug_image_type
+		= qEnvironmentVariable("RESR_UI_IMAGE_TYPE").trimmed().toLower();
+	const QString debug_model = qEnvironmentVariable("RESR_UI_MODEL").trimmed();
+	const QString debug_interpolation
+		= qEnvironmentVariable("RESR_UI_INTERPOLATION").trimmed().toLower();
+	// RESR_UI_LANG_SWITCH = zh|en：在选择之后做一次运行时语言切换，验证
+	// retranslate_ui() 重建条目时保留当前模型 / 倍数 / 插帧选择。
+	const QString debug_language_switch
+		= qEnvironmentVariable("RESR_UI_LANG_SWITCH").trimmed().toLower();
+	if (!debug_image_type.isEmpty() || !debug_model.isEmpty()
+		|| !debug_interpolation.isEmpty()
+		|| !debug_language_switch.isEmpty())
+	{
+		QTimer::singleShot(0, this,
+						   [this, debug_image_type, debug_model,
+							debug_interpolation, debug_language_switch]()
+						   {
+							   QComboBox *image_type_combo
+								   = findChild<QComboBox *>(
+									   QStringLiteral("basicImageTypeCombo"));
+							   if (image_type_combo != nullptr
+								   && !debug_image_type.isEmpty())
+							   {
+								   const ImageType image_type
+									   = debug_image_type
+												 == QStringLiteral("anime")
+											 ? ImageType::ANIME_IMAGE
+											 : ImageType::REAL_IMAGE;
+								   const int index = image_type_combo->findData(
+									   static_cast<int>(image_type));
+								   if (index >= 0)
+								   {
+									   image_type_combo->setCurrentIndex(index);
+								   }
+							   }
+							   QComboBox *model_combo = findChild<QComboBox *>(
+								   QStringLiteral("basicModelCombo"));
+							   if (model_combo != nullptr
+								   && !debug_model.isEmpty())
+							   {
+								   for (int i = 0; i < model_combo->count(); ++i)
+								   {
+									   if (model_combo->itemData(i).isValid()
+										   && model_combo->itemText(i)
+												  == debug_model)
+									   {
+										   model_combo->setCurrentIndex(i);
+										   break;
+									   }
+								   }
+							   }
+							   QComboBox *interpolation_combo
+								   = findChild<QComboBox *>(QStringLiteral(
+									   "interpolationCombo"));
+							   if (interpolation_combo != nullptr
+								   && !debug_interpolation.isEmpty())
+							   {
+								   InterpolationMode mode
+									   = InterpolationMode::OFF;
+								   if (debug_interpolation
+									   == QStringLiteral("x2"))
+								   {
+									   mode = InterpolationMode::X2;
+								   }
+								   else if (debug_interpolation
+											== QStringLiteral("x4"))
+								   {
+									   mode = InterpolationMode::X4;
+								   }
+								   const int index
+									   = interpolation_combo->findData(
+										   static_cast<int>(mode));
+								   if (index >= 0)
+								   {
+									   interpolation_combo->setCurrentIndex(
+										   index);
+								   }
+							   }
+							   if (!debug_language_switch.isEmpty())
+							   {
+								   LanguageManager::instance().set_language(
+									   debug_language_switch
+												   == QStringLiteral("en")
+										   ? LanguageManager::Language::EN
+										   : LanguageManager::Language::
+												 ZH_CN);
+							   }
+						   });
+	}
+
 	// 视觉回归钩子：RESR_UI_SHOT 指定路径时，离屏渲染当前界面后退出（见下方说明）。
 	// 渲染放到事件循环的第一拍：控制器在 MainWindow 构造之后才 initialize()，
 	// 立即渲染会拍不到「设置页引擎路径」等由控制器下发的初始状态。
+	const bool show_model_popup
+		= qEnvironmentVariable("RESR_UI_MODEL_POPUP").trimmed()
+		  == QStringLiteral("1");
 	const QString shot_path = qEnvironmentVariable("RESR_UI_SHOT").trimmed();
 	if (shot_path.isEmpty())
 	{
@@ -851,7 +959,7 @@ MainWindow::apply_debug_hooks()
 	}
 	QTimer::singleShot(
 		0, this,
-		[this, shot_path]()
+		[this, shot_path, show_model_popup]()
 		{
 			// 离屏渲染：不需要窗口前台焦点，也不依赖任何系统的屏幕抓取 /
 			// 键盘注入，可在无人值守的 CI 里跑视觉回归。
@@ -953,9 +1061,58 @@ MainWindow::apply_debug_hooks()
 				update_task_chip();
 			}
 
+			// 模型下拉展开：把弹出列表渲染进离屏截图，便于在无人值守环境
+			// 核对「按引擎分组 + 只显示可用模型」。弹出层需要窗口激活才会
+			// 真正显示，无前台聚焦的会话里会被立即关闭，因此这里不依赖其
+			// 可见状态：直接对弹出容器 render()，按真实弹出位置叠加。
+			QWidget *model_popup = nullptr;
+			QComboBox *popup_combo = nullptr;
+			if (show_model_popup)
+			{
+				popup_combo = findChild<QComboBox *>(
+					QStringLiteral("basicModelCombo"));
+				if (popup_combo != nullptr && popup_combo->isVisible())
+				{
+					popup_combo->showPopup();
+					for (int i = 0; i < 3; ++i)
+					{
+						QCoreApplication::processEvents();
+					}
+					// 弹出容器是 combo 的子窗口（Qt::Popup）；窗口未激活时
+					// activePopupWidget() 为空，这里用视图的 window() 取。
+					QWidget *popup
+						= popup_combo->view() != nullptr
+							  ? popup_combo->view()->window()
+							  : QApplication::activePopupWidget();
+					if (popup != nullptr && !popup->size().isEmpty())
+					{
+						model_popup = popup;
+					}
+				}
+			}
+
 			QPixmap pixmap(size());
 			pixmap.fill(Qt::white);
 			render(&pixmap);
+			if (model_popup != nullptr && popup_combo != nullptr)
+			{
+				// 弹出层是独立的 Qt::Popup 窗口，render() 拍不到主窗口里；
+				// 单独 render 后按全局坐标叠加（超出主窗口的部分裁掉）。
+				QPixmap popup_pixmap(model_popup->size());
+				popup_pixmap.fill(Qt::transparent);
+				model_popup->render(&popup_pixmap);
+				QPoint origin = popup_combo->mapTo(
+					this, QPoint(0, popup_combo->height()));
+				if (model_popup->isVisible())
+				{
+					origin = model_popup->mapToGlobal(QPoint(0, 0))
+							 - mapToGlobal(QPoint(0, 0));
+					model_popup->hide();
+				}
+				QPainter painter(&pixmap);
+				painter.drawPixmap(origin, popup_pixmap);
+				painter.end();
+			}
 			pixmap.save(shot_path);
 			// 关闭走 force_close：Qt6 的 quit() 会先给顶层窗口发
 			// QCloseEvent，而本窗口按契约在未 force 时会 ignore 并
@@ -1772,6 +1929,25 @@ MainWindow::apply_engine_path_info(const QString &v_effective_executable,
 }
 
 void
+MainWindow::apply_engine_catalog(const QList<EngineFamily> &v_installed_engines,
+								 const QList<ModelType> &v_available_models,
+								 bool v_interpolation_available)
+{
+	// 模型下拉按引擎分组、只展示可用模型；插帧引擎缺失时禁用插帧行。
+	// 视图不自行探测文件系统：可用性语义统一由控制器的 EngineCatalog 决定。
+	if (m_basic != nullptr)
+	{
+		m_basic->set_engine_availability(v_installed_engines,
+										 v_available_models);
+	}
+	if (m_video_settings != nullptr)
+	{
+		m_video_settings->set_interpolation_available(
+			v_interpolation_available);
+	}
+}
+
+void
 MainWindow::reset_to_defaults()
 {
 	m_function_mode->set_mode(MediaKind::IMAGE);
@@ -1810,6 +1986,12 @@ MainWindow::collect_settings() const
 								  : ProcessMode::SINGLE_FILE;
 	settings.m_video_encoding = m_video_settings->encoding();
 	settings.m_video_quality = m_video_settings->quality();
+	// 插帧仅视频模式有效：图片模式即使视频设置卡保留了上次选择也按关闭汇总，
+	// 避免图片任务误带插帧设置（控制器侧还会再兜底归一化一次）。
+	settings.m_interpolation.m_mode
+		= (settings.m_kind == MediaKind::VIDEO)
+			  ? m_video_settings->interpolation()
+			  : InterpolationMode::OFF;
 	return settings;
 }
 

@@ -3,6 +3,7 @@
 #include "language_manager.h"
 
 #include "appsettings.h"
+#include "enginecatalog.h"
 #include "execommand.h"
 #include "fileservice.h"
 #include "idialogservice.h"
@@ -13,6 +14,25 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QTimer>
+
+namespace
+{
+// 放大倍数枚举 -> 整数倍数（仅日志 / 状态文案使用）
+int
+scale_factor_multiplier(ScaleFactor v_factor)
+{
+	switch (v_factor)
+	{
+		case ScaleFactor::SCALE2X:
+			return 2;
+		case ScaleFactor::SCALE3X:
+			return 3;
+		case ScaleFactor::SCALE4X:
+			return 4;
+	}
+	return 4;
+}
+} // namespace
 
 AppController::AppController(IMainView *v_view, IDialogService *v_dialogs,
 							 QObject *v_parent)
@@ -389,7 +409,8 @@ AppController::apply_engine_path_override(const QString &v_selected_path)
 	LOG_INFO("Engine path set: " + normalized);
 }
 
-// 把当前生效的引擎位置下发给设置页（路径 + 来源说明）。
+// 把当前生效的引擎位置下发给设置页（路径 + 来源说明），并同步多引擎 /
+// 插帧可用性（设置页摘要 + 工作台模型下拉 / 插帧行）。
 void
 AppController::update_engine_path_info()
 {
@@ -416,8 +437,48 @@ AppController::update_engine_path_info()
 			"；未找到引擎可执行文件，请检查路径或 bin/realesrgan 是否完整");
 	}
 
+	// 多引擎 / 插帧可用性：每次重新探测（只读、无缓存），设置页改动无需重启
+	// 即可刷新；模型下拉只展示可用模型，缺失引擎在这里给出安装提示。
+	const QList<EngineCatalog::EngineStatus> engine_statuses
+		= EngineCatalog::detect(location.m_bin_directory);
+	QList<EngineFamily> installed_engines;
+	QList<ModelType> available_models;
+	QStringList installed_names;
+	QStringList missing_names;
+	for (const EngineCatalog::EngineStatus &engine : engine_statuses)
+	{
+		available_models.append(engine.m_models);
+		if (engine.m_installed)
+		{
+			installed_engines.append(engine.m_family);
+			installed_names.append(engine_family_to_string(engine.m_family));
+		}
+		else
+		{
+			missing_names.append(engine_family_to_string(engine.m_family));
+		}
+	}
+	if (!installed_names.isEmpty())
+	{
+		status += tr("；已安装引擎：%1")
+					  .arg(installed_names.join(QStringLiteral(" / ")));
+	}
+	if (!missing_names.isEmpty())
+	{
+		status += tr("；未安装引擎：%1")
+					  .arg(missing_names.join(QStringLiteral(" / ")));
+	}
+	const bool interpolation_available
+		= EngineCatalog::interpolation_available(location.m_bin_directory);
+	if (!interpolation_available)
+	{
+		status += tr("；插帧引擎（RIFE）未安装，视频插帧不可用");
+	}
+
 	m_view->apply_engine_path_info(location.m_executable_path,
 								   location.m_configured_path, status);
+	m_view->apply_engine_catalog(installed_engines, available_models,
+								 interpolation_available);
 }
 
 // ---------------------------------------------------------------------------
@@ -439,7 +500,10 @@ AppController::on_start_requested()
 	}
 
 	QString error;
-	if (!validate_start_request(&error))
+	// 先取一份设置快照：校验（模型 / 插帧引擎可用性）与下发任务用同一份，
+	// 避免校验之后界面再被改动导致「校验的」和「执行的」不一致。
+	const MediaSettings settings = m_view->collect_settings();
+	if (!validate_start_request(settings, &error))
 	{
 		m_dialogs->show_critical(m_view, tr("错误"), error);
 		return;
@@ -451,9 +515,15 @@ AppController::on_start_requested()
 											: ProcessMode::SINGLE_FILE;
 	request.m_input_path = m_session.m_input_path;
 	request.m_output_path = m_session.m_output_path;
-	request.m_settings = m_view->collect_settings();
+	request.m_settings = settings;
 	request.m_settings.m_kind = request.m_kind;
 	request.m_settings.m_process_mode = request.m_mode;
+	// 插帧仅视频模式有效：图片任务一律归一化为关闭（视图侧已按关闭汇总，
+	// 这里再兜底一次，避免其它视图实现遗漏）。
+	if (request.m_kind == MediaKind::IMAGE)
+	{
+		request.m_settings.m_interpolation.m_mode = InterpolationMode::OFF;
+	}
 
 	// 新任务开始时先清掉上一次的输出预览与结束状态（保留输出目录设置），
 	// 避免旧结果角标、旧百分比和新任务进度同时出现。
@@ -479,6 +549,20 @@ AppController::on_start_requested()
 	}
 
 	LOG_INFO("Process started");
+	// 依据运行开始时的设置快照记录引擎 / 模型 / 插帧倍数，便于对照日志排查
+	// 「界面选择与实际执行不一致」类问题（多引擎 / 插帧任务状态可见性）。
+	const ModelDescriptor &descriptor
+		= model_descriptor(request.m_settings.m_basic.m_model_type);
+	const int interpolation_multiplier_value = interpolation_multiplier(
+		request.m_settings.m_interpolation.m_mode);
+	LOG_INFO(QStringLiteral("Task settings: kind=%1, engine=%2, model=%3, "
+							"scale=%4x, interpolation=x%5")
+				 .arg(media_kind_token(request.m_kind),
+					  engine_family_name(descriptor.m_engine),
+					  descriptor.m_engine_model)
+				 .arg(scale_factor_multiplier(
+						 request.m_settings.m_basic.m_scale_factor))
+				 .arg(interpolation_multiplier_value));
 }
 
 void
@@ -743,7 +827,8 @@ AppController::is_supported_input_file(const QString &v_path,
 }
 
 bool
-AppController::validate_start_request(QString *v_error) const
+AppController::validate_start_request(const MediaSettings &v_settings,
+									  QString *v_error) const
 {
 	const QString kind_label
 		= m_session.m_kind == MediaKind::VIDEO ? tr("视频") : tr("图片");
@@ -794,6 +879,37 @@ AppController::validate_start_request(QString *v_error) const
 						   .arg(kind_label);
 			return false;
 		}
+	}
+
+	// —— 多引擎 / 插帧可用性：缺失引擎在开始前阻止并给出可操作提示 ——
+	const QString bin_directory = ExeCommand::discover_bin_directory();
+	if (bin_directory.isEmpty())
+	{
+		*v_error = tr("未找到超分引擎目录，请检查 bin 目录，"
+					  "或在设置页手动指定引擎路径");
+		return false;
+	}
+	const ModelType model_type = v_settings.m_basic.m_model_type;
+	if (!EngineCatalog::model_available(bin_directory, model_type))
+	{
+		const ModelDescriptor &descriptor = model_descriptor(model_type);
+		*v_error = tr("所选模型 %1 不可用：%2 引擎未安装或模型文件缺失。\n"
+					  "请检查 bin 目录，或在「基本设置」中选择已安装引擎的模型")
+					   .arg(descriptor.m_engine_model,
+							engine_family_to_string(descriptor.m_engine));
+		return false;
+	}
+	if (v_settings.m_kind == MediaKind::VIDEO
+		&& v_settings.m_interpolation.m_mode != InterpolationMode::OFF
+		&& !EngineCatalog::interpolation_available(bin_directory))
+	{
+		*v_error
+			= tr("已选择帧率 ×%1 插帧，但未检测到 RIFE 插帧引擎。\n"
+				 "请安装 bin/rife/rife-ncnn-vulkan.exe，"
+				 "或把「视频插帧」改为关闭")
+				  .arg(interpolation_multiplier(
+					  v_settings.m_interpolation.m_mode));
+		return false;
 	}
 	return true;
 }

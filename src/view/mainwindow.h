@@ -86,6 +86,12 @@ class MainWindow : public IMainView
 						   const QString &v_configured_path,
 						   const QString &v_status_text) override;
 
+	// 多引擎 / 插帧可用性（控制器探测 bin 目录后下发，视图只按枚举渲染）
+	void
+	apply_engine_catalog(const QList<EngineFamily> &v_installed_engines,
+						 const QList<ModelType> &v_available_models,
+						 bool v_interpolation_available) override;
+
 	MediaSettings
 	collect_settings() const override;
 	bool

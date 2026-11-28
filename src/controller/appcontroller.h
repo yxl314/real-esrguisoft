@@ -115,9 +115,11 @@ class AppController : public QObject
 	// 处理中拒绝会改变任务输入 / 输出 / 模式的操作，并给出提示
 	bool
 	ensure_idle_for(const QString &v_action);
-	// 开始前校验输入与 kind / mode 匹配；不合法时写入可展示的原因
+	// 开始前校验输入与 kind / mode 匹配、所选模型与插帧引擎是否可用；
+	// 不合法时写入可展示的原因
 	bool
-	validate_start_request(QString *v_error) const;
+	validate_start_request(const MediaSettings &v_settings,
+						   QString *v_error) const;
 	// 输入文件是否属于指定媒体种类（图片模式额外放行静态 GIF，链路可预转 PNG）
 	bool
 	is_supported_input_file(const QString &v_path, MediaKind v_kind) const;

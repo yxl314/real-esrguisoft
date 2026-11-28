@@ -152,6 +152,17 @@ class IMainView : public QWidget
 						   const QString &v_status_text)
 		= 0;
 
+	// 多引擎 / 插帧可用性（控制器按当前 bin 目录探测后下发）：
+	//   v_installed_engines：已安装的超分引擎族（缺失族由视图给出提示）；
+	//   v_available_models：可实际运行的模型（模型下拉只展示这些）；
+	//   v_interpolation_available：RIFE 插帧引擎是否可用。
+	// 视图只按枚举渲染，不自行探测文件系统（探测语义统一在 EngineCatalog）。
+	virtual void
+	apply_engine_catalog(const QList<EngineFamily> &v_installed_engines,
+						 const QList<ModelType> &v_available_models,
+						 bool v_interpolation_available)
+		= 0;
+
 	// 从界面收集当前标量设置（不含输入输出路径 —— 路径由控制器会话管理）
 	virtual MediaSettings
 	collect_settings() const
