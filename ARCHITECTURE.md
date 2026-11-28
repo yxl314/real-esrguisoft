@@ -123,12 +123,13 @@
   → AppController::onStartRequested   (Controller 决策)
   → ProcessService::start(request)    (Model 编排)
       ├─ 图片：ImageProcessService
-      │    ├─ 单文件：OutputPathResolver → ExeRunner(realesrgan，直接写目标文件)
+      │    ├─ 单文件：OutputPathResolver → ExeRunner(所选引擎，直接写目标文件)
       │    └─ 批量：  引擎目录模式一次处理 + BatchProgressWatcher 轮询输出目录
       └─ 视频：VideoProcessService（独立工作线程）
            ├─ MediaProbe 探测 → FrameDecoder 拆帧为 PNG 序列
-           ├─ ExeRunner(realesrgan 目录模式) 批量超分
-           └─ VideoEncoder 编码合成（原音频优先 stream copy）
+           ├─ ExeRunner(所选引擎目录模式) 批量超分
+           ├─ FrameInterpolator(RIFE，可选) 插帧并重命名 frame%08d.png
+           └─ VideoEncoder 编码合成（帧率 ×倍数，原音频优先 stream copy）
   → status_changed(ProcessStatus)     (单一快照)
   → AppController::onStatusChanged → IMainView::applyStatus
   → ProgressPanel::applyStatus        (View 渲染)
@@ -136,13 +137,21 @@
 
 ## 引擎与媒体层边界
 
-- `realesrgan-ncnn-vulkan.exe` 仍是外部进程（算法引擎，Vulkan 实现），由
-  `ExeRunner` 管理生命周期；它的进度与错误全部走 stderr，因此 QProcess 使用
-  `MergedChannels` 并按行解析。
+- 引擎族（Real-ESRGAN / Real-CUGAN / waifu2x / RealSR / RIFE）都是外部进程，由
+  `ExeRunner` 管理生命周期；`ModelDescriptor` 静态表（`src/domain/mediasettings.*`）
+  统一描述每个模型的引擎参数、模型目录与可用倍数，`ExeCommand` 按引擎族构造命令行，
+  `EngineCatalog` 只读探测「引擎可执行文件 + 权重文件」得出可用性；UI 与模型层共用
+  同一份判定，缺失引擎时降级展示原因而不是崩溃。
+- `realesrgan-ncnn-vulkan.exe` 等引擎的进度与错误全部走 stderr，因此 QProcess 使用
+  `MergedChannels` 并按行解析。RIFE 没有百分比输出，`FrameInterpolator` 用
+  「输出目录已写 PNG 数 / 目标帧数」估算进度，并在结束时严格校验产物帧数。
 - 视频不再调用 `ffmpeg.exe` / `ffprobe.exe`：探测、拆帧、编码都由
   `src/infrastructure/media/` 直接链接系统 FFmpeg 开发库完成（详见
   `docs/design/ffmpeg-integration.md`），媒体层是阻塞式同步接口，因此
   `VideoProcessService` 在独立 `QThread` 中调用它并通过信号回到 UI 线程。
+- 插帧帧率语义：输出帧数 = 输入帧数 × 倍数，输出帧率 = 原帧率 × 倍数（有理数
+  num/den 约分），时长不变；RIFE 的 `-n` 是**目标输出帧数**（2022 版实测语义），
+  详见 `docs/design/interpolation.md`。
 - 引擎「退出码不可信」：realesrgan 处理失败时仍返回 0，只打印
   `decode/encode image ... failed`。模型层统一按「进程正常 + 无失败标记 +
   产物存在且非空」判定成功（`ExeOutputParser` 负责提取失败标记）。

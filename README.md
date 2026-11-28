@@ -8,7 +8,10 @@
 
 - **图片处理**：单张 / 批量图片超分辨率放大
 - **视频处理**：单个 / 批量视频超分辨率放大（拆帧 → 超分 → 编码，原音频优先 stream copy）
-- **多模型支持**：真实照片、动漫图片、动漫视频专用模型
+- **多引擎超分**：Real-ESRGAN / Real-CUGAN / waifu2x / RealSR 四大引擎族；
+  模型下拉按引擎分组，只展示「引擎已安装且权重完整」的模型，缺失引擎逐条给出原因与路径
+- **视频插帧**：RIFE（`rife-ncnn-vulkan`）帧率 ×2 / ×4，可与超分叠加；
+  输出帧率 = 原帧率 × 倍数、时长不变（原音频仍 stream copy）
 - **TTA 模式**：测试时增强，提升输出质量
 - **多 GPU 支持**：自动 / GPU 0/1/2
 - **实时进度 / 暂停 / 恢复 / 停止**：进度、当前文件与失败聚合统一由状态快照广播；
@@ -54,33 +57,78 @@
 
 ## AI 模型
 
-| 模型 | 适用场景 | 放大倍数 |
-|------|----------|----------|
-| `realesrgan-x4plus` | 真实照片 | 4x（固定） |
-| `realesrgan-x4plus-anime` | 动漫图片 | 4x（固定） |
-| `realesr-animevideov3` | 动漫视频 | 2x / 3x / 4x 可选（GUI 默认 4x） |
+### 超分模型（按引擎族）
+
+| 引擎 | 模型 | 适用场景 | 放大倍数 |
+|------|------|----------|----------|
+| Real-ESRGAN | `realesrgan-x4plus` | 真实照片 | 4x（固定） |
+| Real-ESRGAN | `realesrgan-x4plus-anime` | 动漫图片 | 4x（固定） |
+| Real-ESRGAN | `realesr-animevideov3` | 动漫视频 | 2x / 3x / 4x 可选（GUI 默认 4x） |
+| Real-CUGAN | `models-se` | 动漫图片 / 视频（降噪+超分） | 2x / 3x / 4x |
+| Real-CUGAN | `models-pro` | 动漫图片（质量优先） | 2x / 3x |
+| waifu2x | `models-cunet` | 动漫插画（降噪+2x） | 2x |
+| RealSR | `models-DF2K` | 真实照片（4x） | 4x |
 
 > 说明：旧 CLI 的 `anime_video` + 2x 默认值是命令行工具的默认，**不适用于 GUI**。
-> GUI 视频模式不再显示「图片类型」，模型下拉直接提供全部模型，默认选中
+> GUI 视频模式不再显示「图片类型」，模型下拉直接提供全部可用模型，默认选中
 > `realesr-animevideov3`（4x；可选 2x/3x/4x），并给出视频推荐提示；图片/视频
-> 两种模式的基本设置分别保存，切换模式不会互相覆盖。
+> 两种模式的基本设置分别保存，切换模式不会互相覆盖。Real-ESRGAN 之外的模型由
+> `ModelDescriptor` 静态表描述（引擎参数 `-n` / 模型目录 / 可用倍数），UI 与引擎层
+> 共用同一张表。
+
+### 视频插帧模型
+
+| 引擎 | 模型 | 档位 |
+|------|------|------|
+| RIFE | `rife-v4.6`（`bin/rife/rife-v4.6/`） | 关闭 / 帧率 ×2 / 帧率 ×4 |
+
+### 引擎安装位置
+
+```text
+bin/
+├── realesrgan/  realesrgan-ncnn-vulkan.exe  models/          ← 随仓库分发
+├── realcugan/   realcugan-ncnn-vulkan.exe   models-se/ models-pro/
+├── waifu2x/     waifu2x-ncnn-vulkan.exe     models-cunet/ ...
+├── realsr/      realsr-ncnn-vulkan.exe      models-DF2K/ ...
+└── rife/        rife-ncnn-vulkan.exe        rife-v4.6/ ...
+```
+
+四个新引擎体积较大（合计约 550 MB），**不入库**；首次使用前执行下载脚本：
+
+```powershell
+# Windows（PowerShell 7）
+pwsh tools/fetch-engines.ps1              # 下载缺失引擎，已有布局自动跳过
+pwsh tools/fetch-engines.ps1 --check-only # 只检查布局
+```
+
+```bash
+# Linux
+bash tools/fetch-engines.sh               # 同上
+bash tools/fetch-engines.sh --check-only
+```
+
+引擎可单独安装：只装 `realesrgan` 时其余模型自动隐藏并给出「引擎未安装」原因，
+程序不会崩溃；插帧不可用时插帧下拉自动禁用并回退「关闭」。下载细节、离线安装与
+故障排查见 [docs/design/engines.md](docs/design/engines.md)。
 
 ## 系统要求
 
 ### Windows（完整功能，目标环境）
 
 - Windows 10/11 64 位
-- 支持 Vulkan 的显卡（推荐独显）；引擎 `realesrgan-ncnn-vulkan.exe` 依赖 Vulkan 运行时
-- 运行时：`bin/realesrgan/`（引擎 exe + `models/`）随程序分发
+- 支持 Vulkan 的显卡（推荐独显）；引擎 `*-ncnn-vulkan.exe` 依赖 Vulkan 运行时
+- 运行时：`bin/` 下各引擎目录（exe + 模型目录）；`bin/realesrgan/` 随程序分发，
+  其余引擎用 `tools/fetch-engines.ps1` 下载
 
 ### Linux（开发 / 构建 / GUI + 媒体层可运行）
 
-- 可以构建并运行 GUI 与媒体层（libav* 链接），但**超分引擎当前只随包提供 Windows PE**：
-  - Linux 上 GUI 可启动、可浏览媒体、可跑 `resr_media_tests`；
-  - 依赖引擎的处理链路无法执行（`bin/realesrgan/realesrgan-ncnn-vulkan.exe` 是 Windows
-    可执行文件），自动化测试会 `QSKIP` 这 4 条引擎用例；
-  - 如确需在 Linux 跑超分，需要自行提供 Linux 版 realesrgan-ncnn-vulkan，并在设置页
-    「超分引擎路径」中指定；当前版本未对 Linux 引擎做适配与验证。
+- 可以构建并运行 GUI 与媒体层（libav* 链接）；引擎层已按平台解析可执行文件名
+  （Linux 无 `.exe` 后缀），Linux 引擎可从 GitHub release 下载并通过
+  `tools/fetch-engines.sh` 安装；
+- 无独显时可用 Mesa **lavapipe 软件 Vulkan** 运行真实引擎（速度慢，功能正确）；
+- 自动化测试：Windows 与 Ubuntu 均为 `ctest` 5/5 通过（已在 Ubuntu 26.04 实测）；
+  真实引擎用例在未安装对应引擎时 `QSKIP`；
+- 已用 Ubuntu + lavapipe 实测：图片 Real-CUGAN 2x、视频超分 + RIFE ×2 端到端通过。
 
 ### 构建依赖
 
@@ -94,7 +142,8 @@
 ```text
 real-esrguisoft/
 ├── bin/
-│   └── realesrgan/               # 运行时唯一外部依赖：引擎 exe + models/
+│   ├── realesrgan/                 # 随仓库分发：引擎 exe + models/
+│   └── {realcugan,waifu2x,realsr,rife}/  # 多引擎（不入库，tools/fetch-engines 下载）
 ├── cmake/                        # CMake 查找模块（FindFFmpeg / MediaFFmpeg）
 ├── third_party/                  # 内嵌第三方资产
 │   ├── stacklog/                 # 日志库（src/common/logger.* 为兼容层）
@@ -105,24 +154,29 @@ real-esrguisoft/
 │   ├── app.png / app.ico / app.rc.in   # 应用图标（含 Windows exe 图标）
 │   ├── icons/                    # 35 个 Lucide SVG + 38 个主题/描边 PNG（resources.qrc 收录 38 个
 │   │                             #   PNG；generate_icons.py 为一次性图标生成脚本）
+│   ├── i18n/                     # 英文翻译源 app_en.ts 与编译产物 app_en.qm
 │   └── theme/                    # 主题模板（app.qss.in / panels.qss.in，{{token}} 占位）
 ├── src/                          # C++ 源码（分层 MVC，见 ARCHITECTURE.md）
 │   ├── common/                   # 常量 / 日志兼容层 / AppSettings（QSettings 用户设置）
 │   ├── controller/               # AppController（会话状态 / 流程决策）+ 对话框抽象
-│   ├── domain/                   # MediaSettings / ProcessStatus / FileService（无界面依赖）
-│   ├── infrastructure/           # execommand / exeoutputparser / exerunner + media/（libav* 封装）
+│   ├── domain/                   # MediaSettings（含引擎族 / 模型描述表 / 插帧）/ ProcessStatus / FileService
+│   ├── infrastructure/           # execommand（多引擎参数）/ enginecatalog（可用性探测）/ exerunner
+│   │   └── media/                # libav* 封装 + frameinterpolator（RIFE 插帧执行器）
 │   ├── model/                    # ProcessService + Image/VideoProcessService + 路径/扫描/进度
-│   ├── view/                     # mainwindow + panels/ + widgets/ + theme/
+│   ├── view/                     # mainwindow + panels/ + widgets/ + theme/（含 enginecataloginfo）
 │   └── utils/                    # 工具提示等
 ├── tests/
 │   ├── test_pipeline.cpp         # 编排/参数/引擎链路测试（resr_tests，注册 ctest）
 │   ├── test_media.cpp            # 媒体层测试（resr_media_tests，注册 ctest）
-│   └── pipeline_verify.cpp       # 四条链路人工验收工具（不注册 ctest）
-├── tools/                        # Windows 辅助脚本（deploy / 提权截图等，见 tools/*.ps1）
-├── input/                        # 验收素材（9 张图片 + 3 个视频）
+│   ├── test_engines.cpp          # 多引擎参数矩阵 / 可用性探测（resr_engine_tests）
+│   ├── test_interpolation.cpp    # 插帧换算 / 参数 / 真实引擎（resr_interpolation_tests）
+│   ├── test_i18n.cpp             # 双语资源与文案断言（resr_i18n_tests）
+│   ├── pipeline_verify.cpp       # 四条链路人工验收工具（不注册 ctest）
+│   └── feature_verify.cpp        # 多引擎 / 插帧端到端验收工具（不注册 ctest）
+├── tools/                        # 构建/部署/截图/翻译 + fetch-engines.ps1/.sh
 ├── docs/
 │   ├── ci.md                     # 质量门禁（构建/排版/静态检查一键命令与平台差异）
-│   └── design/                   # 设计与改造文档（交接文档 / 改造总览 / UI 规范 / 移植规格 / FFmpeg 接入）
+│   └── design/                   # 设计与改造文档（多引擎/插帧契约、引擎安装、交接文档等）
 ├── ci.toml                       # cxx_ci 构建/测试流水线配置
 ├── standardize.toml + .clang-format   # cxx_ci 排版门禁配置
 ├── audit.toml + .clang-tidy      # cxx_audit 静态检查配置
@@ -222,12 +276,32 @@ ctest --test-dir build --output-on-failure
 ```
 
 - `resr_media_tests`：媒体层（探测 / 拆帧 / 编码）回归，Linux 与 Windows 均可通过（当前 10 个用例，含 webm+音频转码、时长、中文路径）；
+- `resr_engine_tests`：多引擎参数矩阵 / 模型描述表 / 可用性探测 / 图片链路引擎分派
+  （含真实 `bin/` 布局可用性检查）；
+- `resr_interpolation_tests`：插帧枚举与换算、参数构造、错误路径；设置
+  `RESR_TEST_ENGINE=1` 时用真实 RIFE 跑 8 帧 → 16/32 帧、取消/暂停/崩溃重试用例；
+- `resr_i18n_tests`：中英双语资源与文案断言（含新增引擎/插帧文案）；
 - `resr_tests`：编排与参数级用例 + 4 条真实引擎链路用例。
-  - **Linux**：4 条引擎用例自动 `QSKIP`（`bin/realesrgan` 只有 Windows PE，测试内注明原因），
-    其余全部通过（实测 12 passed / 4 skipped / 0 failed）；
-  - **Windows（2026-11-15 真机实测）**：4 条引擎用例真实执行（Vulkan GPU + `bin/realesrgan/`
-    完整），`resr_tests` 16 passed / 0 skipped、`resr_media_tests` 10 passed，
-    `ctest` 3/3 通过（`resr_i18n_tests` 为新增语言测试）。
+  - **Linux**：引擎二进制缺失时 4 条引擎用例自动 `QSKIP`，其余全部通过
+    （Ubuntu 26.04 + 系统 Qt 6.10 实测 5/5 通过）；
+  - **Windows（2026-11-28 真机实测）**：5/5 通过（Vulkan GPU + `bin/` 四引擎 + RIFE）；
+    真实引擎链路用例（`RESR_TEST_ENGINE=1`）全部通过，超分参数与改造前逐字符一致。
+
+### 多引擎 / 插帧端到端验收（真实素材 + 真实引擎）
+
+```powershell
+# 单个图片模型（按模型默认倍数校验输出尺寸）
+build\tests\resr_feature_verify.exe --skip-video --image-model realcugan_se
+
+# 视频超分 + 插帧（x2 / x4 / off），校验分辨率、帧率倍数、帧数、时长
+build\tests\resr_feature_verify.exe --skip-image --video input\video\1.mp4 --interpolate x2
+
+# 指定视频模型（默认 realesr-animevideov3）
+build\tests\resr_feature_verify.exe --skip-image --video-model realcugan_se --interpolate x4
+```
+
+> 本机沙箱对引擎子进程的写盘范围有限制（只能写工作区目录树），若引擎报
+> “encode image … failed”，把 `TEMP`/`TMP` 指到工程目录内的临时目录再跑。
 
 ### 四条链路人工验收（真实素材）
 
@@ -295,10 +369,10 @@ $env:PYTHONPATH = '..\cxx_audit\src'; python -m cxx_audit -c audit.toml all
 2. 选择处理模式：单文件或批量处理
 3. 选择输入文件/文件夹
 4. 配置处理参数：
-   - 「基本设置」卡在视频模式隐藏「图片类型」，模型下拉直接列出
-     `realesr-animevideov3`（默认推荐，4x）以及 `realesrgan-x4plus` /
-     `realesrgan-x4plus-anime`；动漫视频模型可选 2x/3x/4x
-   - 视频设置：编码格式（H.264 / H.265 / VP9 / AV1）、编码质量（快速 / 均衡 / 质量）
+   - 「基本设置」卡在视频模式隐藏「图片类型」，模型下拉按引擎分组，列出全部
+     已安装引擎的可用模型（推荐 `realesr-animevideov3` 置顶，2x/3x/4x 可选）
+   - 视频设置：编码格式（H.264 / H.265 / VP9 / AV1）、编码质量（快速 / 均衡 / 质量）、
+     **视频插帧（关闭 / 帧率 ×2 / 帧率 ×4，仅视频模式可见；输出帧率 = 原帧率 × 倍数）**
    - 高级参数：输出格式（原格式 / MP4 / MKV / AVI / MOV / WebM）、GPU、图块大小、
      TTA、线程数
 5. 点击开始处理
@@ -433,9 +507,20 @@ CRF（Constant Rate Factor）控制视频质量，范围 0-51：
 ### 视频链路
 
 ```
-探测（libavformat）→ 拆帧为 PNG 序列 → realesrgan 按 50 帧/批分段超分
-        → libavcodec 编码合成（原音频优先 stream copy）→ 校验产物
+探测（libavformat）→ 拆帧为 PNG 序列 → 所选引擎按 50 帧/批分段超分
+        → [RIFE 插帧（可选，帧率 ×2 / ×4）] → libavcodec 编码合成
+        （原音频优先 stream copy）→ 校验产物
 ```
+
+- **多引擎超分**：按所选模型所属引擎族定位可执行文件与模型目录；Real-ESRGAN 的
+  参数与改造前逐字符一致，Real-CUGAN 额外传 `-c 3`（sync-gap）、Real-CUGAN / waifu2x
+  传降噪等级 `-n`、RealSR 固定 `-s 4`；
+- **插帧阶段（仅开启时）**：超分产物 → `rife-ncnn-vulkan` 输出 PNG 序列
+  （`-n` 为**目标输出帧数** = 输入帧数 × 倍数，实测引擎语义）→ 编码阶段使用
+  `帧数 × 倍数` 与 `原帧率 × 倍数`（有理数 num/den 约分，如 1199/50 ×2 → 1199/25），
+  时长不变；产物帧数严格校验，不符则报错而不是静默产出错帧率视频；
+- 进度映射：插帧关闭（拆帧 10% / 超分 75% / 编码 15%，与改造前一致）；
+  插帧开启（拆帧 10% / 超分 60% / 插帧 20% / 编码 10%）；
 
 - 帧率用探测到的有理数（如 1199/50）原样传给编码器，避免浮点漂移；
 - 线程数（`-j`）**总是显式传给引擎**：格式合法（`load:proc:save`）时用用户值，
@@ -456,9 +541,10 @@ CRF（Constant Rate Factor）控制视频质量，范围 0-51：
 
 | 设置项 | 说明 | 默认值 |
 | --- | --- | --- |
-| 图片类型 | 真实图片 / 动漫图片（决定可选模型） | 真实图片 |
-| 模型 | `realesrgan-x4plus` / `realesrgan-x4plus-anime` / `realesr-animevideov3` | `realesrgan-x4plus` |
-| 放大倍数 | 按模型：动漫视频 2x/3x/4x；其余 4x | 4x |
+| 图片类型 | 真实图片 / 动漫图片（影响推荐模型） | 真实图片 |
+| 模型 | 按引擎分组：Real-ESRGAN（`realesrgan-x4plus` / `realesrgan-x4plus-anime` / `realesr-animevideov3`）、Real-CUGAN（`models-se` / `models-pro`）、waifu2x（`models-cunet`）、RealSR（`models-DF2K`） | `realesrgan-x4plus` |
+| 放大倍数 | 按模型描述表过滤：动漫视频 2x/3x/4x；Real-CUGAN SE 2x/3x/4x、PRO 2x/3x；waifu2x 2x；RealSR / x4plus 4x | 4x |
+| 视频插帧 | 关闭 / 帧率 ×2 / 帧率 ×4（仅视频模式；输出帧率 = 原帧率 × 倍数，时长不变） | 关闭 |
 | 输出格式 | 图片：原格式 / jpg / png / webp；视频：原格式 / mp4 / mkv / avi / mov / webm | 原格式 |
 | TTA 模式 | 多次增强推理，质量更高、速度更慢 | 关闭 |
 | GPU 设备 | 自动 / GPU 0 / 1 / 2 | 自动 |
@@ -538,9 +624,15 @@ CRF（Constant Rate Factor）控制视频质量，范围 0-51：
 
 ## 已知限制
 
-- **Linux 上超分引擎不可用**：`bin/realesrgan/realesrgan-ncnn-vulkan.exe` 是 Windows PE；
-  Linux 可构建并运行 GUI/媒体层，但超分链路与 4 条引擎测试用例不可执行（QSKIP）。
-  如需 Linux 超分，需自备 Linux 版引擎并在设置页指定，当前未验证。
+- **Linux 上超分引擎需自行安装**：随仓库分发的 `bin/realesrgan/` 是 Windows PE；
+  Linux 可构建并运行 GUI/媒体层，引擎层已支持 Linux 无后缀可执行文件，用
+  `tools/fetch-engines.sh` 下载 Linux 版引擎即可跑真实链路（已在 Ubuntu 26.04 +
+  lavapipe 软件 Vulkan 实测图片 / 视频插帧通过）；未安装引擎时相关用例 `QSKIP`。
+- **插帧引擎为外部 exe（RIFE 2022 版）**：`-n` 为目标输出帧数（非倍数）、输出目录
+  必须先存在、产物帧数严格校验；换引擎版本若语义变化会以「帧数不符」报错而不是
+  静默产出错帧率视频。RIFE 的 `-x`（空间 TTA）在视频管线未启用（耗时成倍）。
+- **降噪档位未开放**：Real-CUGAN / waifu2x 的 `-n` 降噪等级目前固定为模型表默认值
+  （0，即无降噪）；如需暴露档位可在高级参数中扩展。
 - **视频输出不含 GIF**：输出容器为 mp4/mkv/avi/mov/webm；GIF 输入会自动回退 MP4。
   旧版打包工具的 GIF 输出能力未移植，如需要可作为后续需求补 GIF 编码。
 - **失败/取消可能留下半成品文件**：引擎/编码失败或任务取消时，已写出的产物会留在
