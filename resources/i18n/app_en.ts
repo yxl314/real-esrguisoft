@@ -562,18 +562,25 @@ Exiting will stop it and clean up temporary files. Exit anyway?</translation>
 <context>
     <name>ExeRunner</name>
     <message>
-        <location filename="../../src/infrastructure/exerunner.cpp" line="98"/>
-        <location filename="../../src/infrastructure/exerunner.cpp" line="138"/>
+        <location filename="../../src/infrastructure/exerunner.cpp" line="137"/>
+        <location filename="../../src/infrastructure/exerunner.cpp" line="177"/>
+        <location filename="../../src/infrastructure/exerunner.cpp" line="314"/>
         <source>外部程序尚未结束，无法启动新任务（请稍后重试）</source>
         <translation>External process has not exited; cannot start a new task. Please retry later.</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/exerunner.cpp" line="739"/>
+        <location filename="../../src/infrastructure/exerunner.cpp" line="246"/>
+        <location filename="../../src/infrastructure/exerunner.cpp" line="289"/>
+        <source>引擎启动失败：另一个进程正在使用引擎，且当前没有事件循环可延迟重试</source>
+        <translation>Engine failed to start: another process is using the engine, and no event loop is available to retry later.</translation>
+    </message>
+    <message>
+        <location filename="../../src/infrastructure/exerunner.cpp" line="1145"/>
         <source>无法启动外部程序（可执行文件缺失或没有执行权限）</source>
         <translation>Failed to start external process (executable missing or not executable)</translation>
     </message>
     <message>
-        <location filename="../../src/infrastructure/exerunner.cpp" line="753"/>
+        <location filename="../../src/infrastructure/exerunner.cpp" line="1159"/>
         <source>外部程序崩溃（可能原因：模型文件缺失 / 显存不足）</source>
         <translation>External program crashed (possible causes: missing model files / insufficient VRAM)</translation>
     </message>
@@ -2431,185 +2438,185 @@ Already processed files are kept</translation>
         <translation>Upscaler model file missing: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="218"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="219"/>
         <source>找不到插帧引擎可执行文件：%1</source>
         <translation>Interpolation engine executable not found: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="226"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="227"/>
         <source>插帧引擎不可执行（当前平台无法运行）：%1</source>
         <translation>Interpolation engine cannot run on this platform: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="236"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="237"/>
         <source>插帧模型目录缺失：%1</source>
         <translation>Interpolation model folder missing: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="331"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="332"/>
         <source>处理失败: 已有视频任务在执行</source>
         <translation>Failed: a video task is already running</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="366"/>
-        <location filename="../../src/model/videoprocessservice.cpp" line="380"/>
-        <location filename="../../src/model/videoprocessservice.cpp" line="426"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="393"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="403"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="449"/>
         <source>处理失败: %1</source>
         <translation>Failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="438"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="461"/>
         <source>处理不完整: 成功 %1/%2，失败: %3（%4）</source>
         <translation>Incomplete processing: %1/%2 succeeded, failed: %3 (%4)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="447"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="470"/>
         <source>处理不完整: 成功 %1/%2，失败: %3</source>
         <translation>Incomplete processing: %1/%2 succeeded, failed: %3</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="456"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="479"/>
         <source>处理不完整: 成功 %1/%2</source>
         <translation>Incomplete: %1/%2 succeeded</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="463"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="486"/>
         <source>（%1）</source>
         <translation>(%1)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="474"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="497"/>
         <source>处理完成: 共 %1 个文件</source>
         <translation>Completed: %1 file(s) in total</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="477"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="500"/>
         <source>处理完成</source>
         <translation>Completed</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="536"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="559"/>
         <source>处理失败: 输入路径不是文件夹: %1</source>
         <translation>Failed: input path is not a folder: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="551"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="574"/>
         <source>处理失败: 输入目录中没有找到视频文件</source>
         <translation>Failed: no video files found in the input folder</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="566"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="589"/>
         <source>处理失败: 输入视频不存在: %1</source>
         <translation>Failed: input video not found: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="625"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="648"/>
         <source>当前原生链路暂不支持 GIF 视频输出，请选择 mp4/webm/mkv 等格式</source>
         <translation>GIF video output is not supported by the native pipeline. Choose mp4/webm/mkv, etc.</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="632"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="655"/>
         <source>不支持的视频输出格式: .%1</source>
         <translation>Unsupported video output format: .%1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="649"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="672"/>
         <source>无法创建输出目录: %1</source>
         <translation>Failed to create output folder: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="679"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="709"/>
         <source>视频探测失败: %1</source>
         <translation>Video probe failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="686"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="716"/>
         <source>输入文件中没有视频流</source>
         <translation>No video stream in the input file</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="707"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="737"/>
         <source>无法创建视频处理临时目录根: %1</source>
         <translation>Failed to create video temp directory root: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="716"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="746"/>
         <source>无法创建视频处理临时目录</source>
         <translation>Failed to create video processing temp directory</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="725"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="757"/>
         <source>无法创建拆帧 / 超分临时目录</source>
         <translation>Failed to create frame extraction/upscaling temp directory</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="760"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="792"/>
         <source>拆帧失败: %1</source>
         <translation>Frame extraction failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="767"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="799"/>
         <source>拆帧结果为空（视频无有效帧）</source>
         <translation>Frame extraction produced no frames (video has no valid frames)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1073"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1123"/>
         <source>引擎无法解码帧图片</source>
         <translation>Engine could not decode frame image</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1080"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1130"/>
         <source>引擎无法编码超分帧图片</source>
         <translation>Engine could not encode upscaled frame image</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1092"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1142"/>
         <source>帧超分未完成（应为 %1 帧，实际 %2 帧，退出码 %3）</source>
         <translation>Frame upscaling incomplete (expected %1 frames, got %2, exit code %3)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1138"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1191"/>
         <source>无法创建插帧临时目录: %1</source>
         <translation>Could not create interpolation temporary folder: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1196"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1252"/>
         <source>插帧失败: %1</source>
         <translation>Interpolation failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1205"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1261"/>
         <source>插帧产物帧数不一致（应为 %1 帧，实际 %2 帧）</source>
         <translation>Interpolated frame count mismatch (expected %1 frames, got %2)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1292"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1348"/>
         <source>视频编码失败: %1</source>
         <translation>Video encoding failed: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1299"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1355"/>
         <source>编码结束但输出文件不存在或为空</source>
         <translation>Encoding finished but output file is missing or empty</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1102"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1152"/>
         <source>引擎崩溃，已用安全参数重试仍失败（%1）</source>
         <translation>Engine crashed; retrying with safe parameters still failed (%1)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="805"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="847"/>
         <source>拆帧结果数量不一致（应为 %1 帧，实际 %2 帧）</source>
         <translation>Frame decode result count mismatch (expected %1 frames, got %2)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="819"/>
-        <location filename="../../src/model/videoprocessservice.cpp" line="930"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="862"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="977"/>
         <source>无法创建视频帧批处理目录: %1</source>
         <translation>Failed to create video frame batch directory: %1</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="959"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1008"/>
         <source>复制视频帧到批处理目录失败: %1</source>
         <translation>Failed to copy video frames to batch directory: %1</translation>
     </message>
@@ -2617,12 +2624,12 @@ Already processed files are kept</translation>
 <context>
     <name>VideoProcessService</name>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1744"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1800"/>
         <source>处理失败: 视频原生处理组件尚未就绪（媒体基础设施层未接入）</source>
         <translation>Failed: native video processing component is not ready (media layer not integrated)</translation>
     </message>
     <message>
-        <location filename="../../src/model/videoprocessservice.cpp" line="1530"/>
+        <location filename="../../src/model/videoprocessservice.cpp" line="1586"/>
         <source>处理失败: 无法投递视频处理任务到工作线程</source>
         <translation>Processing failed: could not dispatch video processing task to the worker thread</translation>
     </message>
