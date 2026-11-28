@@ -392,7 +392,14 @@ LanguageManagerTest::processing_mode_ui_texts_translated()
 		QStringLiteral("处理方式"),
 		QStringLiteral("超分"),
 		QStringLiteral("插帧"),
-		QStringLiteral("插帧设置"),
+		QStringLiteral("帧率倍数"),
+		QStringLiteral("输出帧率 = 原帧率 ×%1，分辨率不变。"),
+		QStringLiteral("0 = 关闭，推荐 0.20～0.35；场景切换处保持前一帧，不生成插值帧。"),
+		QStringLiteral("当前模型仅支持 ×2。"),
+		QStringLiteral("插帧处理只支持视频，请重新选择视频"),
+		QStringLiteral("开始处理"),
+		QStringLiteral("前往设置页"),
+		QStringLiteral("选择视频"),
 		QStringLiteral("输出帧率 = 原帧率 ×%1，分辨率不变；插帧模式不做超分。\n"
 					   "转场阈值 &gt; 0 时，场景切换处不生成插值帧（用前一原始帧替代），"
 					   "帧数 / 帧率 / 时长不变。"),
