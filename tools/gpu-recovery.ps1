@@ -100,7 +100,7 @@ function Test-NvidiaSmiHealthy([int]$timeoutSeconds = 10)
 	catch { }
 	# 严格判定（2026-11-28 修正）：NVML 初始化失败 / 权限不足 / 无 GPU 信息都视为不健康。
 	# 旧实现只看"输出非空"，曾把 "Failed to initialize NVML" 当成健康，导致设备停在 Code 43。
-	if ($null -ne $exitCode -and $exitCode -ne 0)
+	if ("$exitCode" -match '^\d+$' -and [int]$exitCode -ne 0)
 	{
 		return @{ Healthy = $false; Detail = ("nvidia-smi 退出码 {0}：{1}" -f $exitCode, $detail) }
 	}
@@ -359,5 +359,6 @@ if ($final.Healthy)
 }
 Write-Log '恢复失败：GPU 仍无响应。建议：1) 再等 30s 重试本脚本；2) 结束 VM/GamePP 等占用；3) 仍失败再人工重启'
 exit 3
+
 
 

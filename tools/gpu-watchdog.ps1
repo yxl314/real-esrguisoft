@@ -175,14 +175,6 @@ function Test-GpuHealthy([int]$timeoutSeconds = 8)
 		$detail = (($outText + ' ' + $errText).Trim() -replace "`r?`n", ' ')
 	}
 	catch { }
-	$exitCode = $process.ExitCode
-	# 严格判定：nvidia-smi 必须返回真实 GPU 信息；NVML 初始化失败 / 权限不足 / 未找到设备
-	# 都视为「不健康」。2026-11-28 实测：旧实现把 "Failed to initialize NVML" 当成健康，
-	# 导致主动恢复后误报成功、显示设备停留在 Code 43。
-	if ($exitCode -ne 0)
-	{
-		return @{ Healthy = $false; Detail = ("nvidia-smi 退出码 {0}：{1}" -f $exitCode, $detail) }
-	}
 	if ([string]::IsNullOrWhiteSpace($detail) -or $detail -notmatch 'NVIDIA')
 	{
 		return @{ Healthy = $false; Detail = ("nvidia-smi 无有效 GPU 信息：{0}" -f $detail) }
@@ -539,4 +531,5 @@ while (-not $exitRequested)
 		Start-Sleep -Seconds 10
 	}
 }
+
 
