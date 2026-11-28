@@ -396,7 +396,13 @@ engine_family_name(EngineFamily v_family)
 QString
 engine_executable_name(EngineFamily v_family)
 {
-	return engine_family_name(v_family) + QStringLiteral("-ncnn-vulkan.exe");
+	// Windows 发布包的可执行文件带 .exe；Linux（用于构建/CI 验证）无后缀
+	QString name
+		= engine_family_name(v_family) + QStringLiteral("-ncnn-vulkan");
+#if defined(Q_OS_WIN)
+	name += QStringLiteral(".exe");
+#endif
+	return name;
 }
 
 QString
