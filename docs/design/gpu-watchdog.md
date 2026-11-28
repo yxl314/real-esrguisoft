@@ -77,3 +77,14 @@ pwsh -File tools/install-gpu-watchdog.ps1 -Action Uninstall
 - 恢复过程中屏幕会闪 1~3 秒；正在运行的视频任务会失败（引擎进程被杀），这是有意的
   取舍：保住整机 > 保住单个任务。
 - 日志路径固定为 ProgramData，若手工前台运行可用 `-LogPath` 覆盖。
+
+## 6. 权限与可观测性说明（实测补充）
+
+- 看门狗进程以 **SYSTEM / Session 0** 运行（`Get-Process powershell | Select SessionId` 可见 0），
+  任务位于计划任务文件夹 `\RealESRGuiSoft\GpuDriverWatchdog`。
+- 该文件夹的 ACL 限制**非管理员**查询任务详情：`install-gpu-watchdog.ps1 -Action Status`
+  在普通权限下会提示“任务信息不可读”，这是预期行为；状态文件与日志仍可读取。
+- 外部判断看门狗是否存活：看 `gpu-watchdog-status.json` 的 `updated_at` 是否在 ~2 分钟内，
+  或 `gpu-watchdog.log` 是否有每分钟心跳。
+- 已实测：任务注册入 `HKLM\...\Schedule\TaskCache\Tree\RealESRGuiSoft\GpuDriverWatchdog`；
+  看门狗进程 PID 在 Session 0 存活并持续写心跳/状态。

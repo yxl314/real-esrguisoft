@@ -6,7 +6,7 @@
 #   - 开机自启、无执行时限、异常退出自动重启（1 分钟）；
 #   - 隐藏窗口，独立于用户登录会话。
 #
-# 用法（**需要管理员**，脚本会自动请求提权）：
+# 用法（**安装需要管理员**，脚本会自动请求提权）：
 #   pwsh -File tools\install-gpu-watchdog.ps1                 # 安装/更新（默认）
 #   pwsh -File tools\install-gpu-watchdog.ps1 -Action Status  # 查看任务与看门狗状态（无需管理员）
 #   pwsh -File tools\install-gpu-watchdog.ps1 -Action Uninstall
@@ -16,12 +16,14 @@
 # 安装位置（SYSTEM 可写）：C:\ProgramData\RealESRGuiSoft\watchdog\
 # 日志：C:\ProgramData\RealESRGuiSoft\logs\gpu-watchdog.log
 # 状态：C:\ProgramData\RealESRGuiSoft\logs\gpu-watchdog-status.json
+# 安装日志：C:\ProgramData\RealESRGuiSoft\logs\install.log（提权后子进程也写这里，便于排障）
 
 [CmdletBinding()]
 param(
 	[ValidateSet('Install', 'Uninstall', 'Status', 'Preview', 'RunOnce')]
 	[string]$Action = 'Install',
-	[string]$TaskName = 'RealESRGuiSoft\GpuDriverWatchdog',
+	[string]$TaskName = 'GpuDriverWatchdog',
+	[string]$TaskPath = '\RealESRGuiSoft\',
 	[string]$InstallDir = '',
 	[int]$IntervalSeconds = 5,
 	[int]$HangConfirmSeconds = 15,
@@ -44,7 +46,31 @@ if (-not $InstallDir)
 $logDir = Join-Path $env:ProgramData 'RealESRGuiSoft\logs'
 $logPath = Join-Path $logDir 'gpu-watchdog.log'
 $statusPath = Join-Path $logDir 'gpu-watchdog-status.json'
+$installLog = Join-Path $logDir 'install.log'
 $targetScript = Join-Path $InstallDir 'gpu-watchdog.ps1'
+$TaskPath = $TaskPath.TrimEnd('\')
+if (-not $TaskPath) { $TaskPath = '\RealESRGuiSoft' }
+if (-not $TaskPath.StartsWith('\')) { $TaskPath = '\' + $TaskPath }
+$TaskPathFull = $TaskPath + '\'
+
+function Write-InstallLog([string]$message)
+{
+	$line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message
+	Write-Host $line
+	try
+	{
+		New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+		Add-Content -LiteralPath $installLog -Value $line -Encoding utf8 -ErrorAction SilentlyContinue
+	}
+	catch { }
+}
+
+function Test-IsAdmin
+{
+	$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+	$principal = New-Object Security.Principal.WindowsPrincipal($identity)
+	return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
 
 function Get-TaskShellPath
 {
@@ -56,37 +82,41 @@ function Get-TaskShellPath
 	if (Test-Path $modern) { return $modern }
 	return (Get-Command pwsh).Source
 }
-function Test-IsAdmin
-{
-	$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-	$principal = New-Object Security.Principal.WindowsPrincipal($identity)
-	return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-}
 
-function Invoke-ElevatedInstall
+function Invoke-ElevatedSelf
 {
-	$pwshPath = Join-Path $PSHOME 'pwsh.exe'
-if (-not (Test-Path $pwshPath)) { $pwshPath = (Get-Command pwsh).Source }
+	$shell = Get-TaskShellPath
 	$arguments = @(
 		'-NoProfile', '-ExecutionPolicy', 'Bypass',
 		'-File', "`"$PSCommandPath`"",
 		'-Action', $Action,
+		'-TaskName', $TaskName,
+		'-TaskPath', $TaskPath,
 		'-IntervalSeconds', $IntervalSeconds.ToString(),
-		'-HangConfirmSeconds', $HangConfirmSeconds.ToString()
+		'-HangConfirmSeconds', $HangConfirmSeconds.ToString(),
+		'-Force'
 	)
 	Write-Host '需要管理员权限，正在请求提权（请在 UAC 窗口点「是」）…' -ForegroundColor Yellow
-	$process = Start-Process -FilePath $pwshPath -ArgumentList $arguments -Verb RunAs -Wait -PassThru
-	return $process.ExitCode
+	try
+	{
+		$process = Start-Process -FilePath $shell -ArgumentList $arguments -Verb RunAs -Wait -PassThru
+		return $process.ExitCode
+	}
+	catch
+	{
+		Write-Host ("提权失败或被取消：{0}" -f $_.Exception.Message) -ForegroundColor Red
+		return 1
+	}
 }
 
-function Get-TaskInfo
+function Get-TaskState
 {
-	$task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+	$task = Get-ScheduledTask -TaskName $TaskName -TaskPath $TaskPathFull -ErrorAction SilentlyContinue
 	if (-not $task)
 	{
 		return $null
 	}
-	$info = Get-ScheduledTaskInfo -TaskName $TaskName -ErrorAction SilentlyContinue
+	$info = Get-ScheduledTaskInfo -TaskName $TaskName -TaskPath $TaskPathFull -ErrorAction SilentlyContinue
 	return [pscustomobject]@{
 		State = $task.State
 		LastRunTime = $info.LastRunTime
@@ -97,11 +127,19 @@ function Get-TaskInfo
 
 function Show-Status
 {
-	Write-Host "=== 看门狗任务：$TaskName ==="
-	$info = Get-TaskInfo
+	Write-Host ("=== 看门狗任务：{0}{1} ===" -f $TaskPathFull, $TaskName)
+	$info = Get-TaskState
 	if (-not $info)
 	{
-		Write-Host '  未安装（运行 -Action Install 安装，需要管理员）' -ForegroundColor Yellow
+		if (Test-IsAdmin)
+		{
+			Write-Host '  未安装（运行 -Action Install 安装）' -ForegroundColor Yellow
+		}
+		else
+		{
+			Write-Host '  任务信息不可读：看门狗任务在 \RealESRGuiSoft\ 文件夹下（SYSTEM 注册，ACL 限制非管理员查询）。' -ForegroundColor Yellow
+			Write-Host '  以下状态文件/日志仍可判断看门狗是否存活；要查看任务详情请用管理员运行本命令。' -ForegroundColor Yellow
+		}
 	}
 	else
 	{
@@ -150,8 +188,8 @@ function Show-Status
 function Show-Preview
 {
 	Write-Host '=== 安装计划（Preview，不做任何更改）==='
-	Write-Host ("  计划任务名 : {0}" -f $TaskName)
-	Write-Host ("  运行身份   : SYSTEM（最高权限，开机自启，异常自动重启）")
+	Write-Host ("  计划任务   : {0}{1}" -f $TaskPathFull, $TaskName)
+	Write-Host '  运行身份   : SYSTEM（最高权限，开机自启，异常自动重启）'
 	Write-Host ("  安装目录   : {0}" -f $InstallDir)
 	Write-Host ("  日志       : {0}" -f $logPath)
 	Write-Host ("  状态文件   : {0}" -f $statusPath)
@@ -179,9 +217,8 @@ if ($Action -eq 'Status')
 
 if ($Action -eq 'RunOnce')
 {
-	$pwshPath = Join-Path $PSHOME 'pwsh.exe'
-if (-not (Test-Path $pwshPath)) { $pwshPath = (Get-Command pwsh).Source }
-	& $pwshPath -NoProfile -ExecutionPolicy Bypass -File $watchdogSource -Once -DryRun -LogPath (Join-Path $env:TEMP 'gpu-watchdog-runonce.log')
+	$shell = Get-TaskShellPath
+	& $shell -NoProfile -ExecutionPolicy Bypass -File $watchdogSource -Once -LogPath (Join-Path $env:TEMP 'gpu-watchdog-runonce.log')
 	exit $LASTEXITCODE
 }
 
@@ -190,63 +227,73 @@ if (-not (Test-IsAdmin))
 	if (-not $Elevate -and -not $Force)
 	{
 		Write-Host '当前不是管理员权限。' -ForegroundColor Yellow
-		Write-Host "将自动请求提权后再执行 -Action $Action（在 UAC 窗口点「是」）。" -ForegroundColor Yellow
 	}
-	$exitCode = Invoke-ElevatedInstall
+	$exitCode = Invoke-ElevatedSelf
 	exit $exitCode
 }
 
-# 后续步骤需要管理员权限
-if ($Action -eq 'Uninstall')
+# 以下需要管理员权限
+try
 {
-	$task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-	if ($task)
+	Write-InstallLog ("=== Install 开始（admin=$true, task={0}{1}）===" -f $TaskPathFull, $TaskName)
+
+	if ($Action -eq 'Uninstall')
 	{
-		Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-		Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-		Write-Host "已卸载计划任务: $TaskName" -ForegroundColor Green
+		$task = Get-ScheduledTask -TaskName $TaskName -TaskPath $TaskPathFull -ErrorAction SilentlyContinue
+		if ($task)
+		{
+			Stop-ScheduledTask -TaskName $TaskName -TaskPath $TaskPathFull -ErrorAction SilentlyContinue
+			Unregister-ScheduledTask -TaskName $TaskName -TaskPath $TaskPathFull -Confirm:$false
+			Write-InstallLog "已卸载计划任务: $TaskPathFull$TaskName"
+		}
+		else
+		{
+			Write-InstallLog "计划任务不存在: $TaskPathFull$TaskName"
+		}
+		exit 0
 	}
-	else
-	{
-		Write-Host "计划任务不存在: $TaskName"
-	}
-	Write-Host "（保留安装目录与日志：$InstallDir / $logDir）"
+
+	New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+	New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+	Copy-Item -LiteralPath $watchdogSource -Destination $targetScript -Force
+	Write-InstallLog "已复制看门狗脚本: $targetScript"
+
+	$shell = Get-TaskShellPath
+	$argument = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -LogPath "{1}" -IntervalSeconds {2} -HangConfirmSeconds {3}' -f
+		$targetScript, $logPath, $IntervalSeconds, $HangConfirmSeconds
+
+	$taskAction = New-ScheduledTaskAction -Execute $shell -Argument $argument -WorkingDirectory $InstallDir
+	$taskTrigger = New-ScheduledTaskTrigger -AtStartup
+	$taskPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+	$taskSettings = New-ScheduledTaskSettingsSet `
+		-AllowStartIfOnBatteries `
+		-DontStopIfGoingOnBatteries `
+		-StartWhenAvailable `
+		-ExecutionTimeLimit ([TimeSpan]::Zero) `
+		-RestartCount 999 `
+		-RestartInterval (New-TimeSpan -Minutes 1) `
+		-MultipleInstances IgnoreNew
+
+	Register-ScheduledTask -TaskName $TaskName -TaskPath $TaskPathFull -Action $taskAction -Trigger $taskTrigger `
+		-Principal $taskPrincipal -Settings $taskSettings -Force | Out-Null
+	Write-InstallLog "已注册计划任务: $TaskPathFull$TaskName"
+
+	Start-ScheduledTask -TaskName $TaskName -TaskPath $TaskPathFull
+	Write-InstallLog '已启动看门狗任务（若已运行则忽略）'
+
+	Start-Sleep -Seconds 3
+	Show-Status
 	exit 0
 }
-
-# Install
-New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-Copy-Item -LiteralPath $watchdogSource -Destination $targetScript -Force
-
-$taskShell = Get-TaskShellPath
-$pwshPath = $taskShell
-$argument = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -LogPath "{1}" -IntervalSeconds {2} -HangConfirmSeconds {3}' -f
-	$targetScript, $logPath, $IntervalSeconds, $HangConfirmSeconds
-
-$action = New-ScheduledTaskAction -Execute $pwshPath -Argument $argument -WorkingDirectory $InstallDir
-$trigger = New-ScheduledTaskTrigger -AtStartup
-$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet `
-	-AllowStartIfOnBatteries `
-	-DontStopIfGoingOnBatteries `
-	-StartWhenAvailable `
-	-ExecutionTimeLimit ([TimeSpan]::Zero) `
-	-RestartCount 999 `
-	-RestartInterval (New-TimeSpan -Minutes 1) `
-	-MultipleInstances IgnoreNew
-
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-Start-ScheduledTask -TaskName $TaskName
-
-Write-Host "已安装看门狗计划任务: $TaskName" -ForegroundColor Green
-Write-Host ("  脚本: {0}" -f $targetScript)
-Write-Host ("  日志: {0}" -f $logPath)
-Write-Host ("  状态: {0}" -f $statusPath)
-Write-Host ''
-Start-Sleep -Seconds 3
-Show-Status
-exit 0
-
+catch
+{
+	Write-InstallLog ("ERROR: {0}" -f $_.Exception.Message)
+	try
+	{
+		Write-InstallLog ("细节: {0}" -f ($_ | Out-String))
+	}
+	catch { }
+	exit 1
+}
 
 
