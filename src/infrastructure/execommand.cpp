@@ -416,6 +416,12 @@ resolved_tile_size(const QString &v_tile_size, bool v_safe_retry)
 	if (tile_ok && parsed > 0 && tile_text != tile_size_auto_token())
 	{
 		tile = qBound(safe_min_tile_size(), parsed, safe_max_tile_size());
+		if (tile != parsed)
+		{
+			LOG_WARNING(QStringLiteral("Tile size %1 out of range, clamped to %2")
+							.arg(parsed)
+							.arg(tile));
+		}
 	}
 	return tile;
 }
@@ -431,6 +437,12 @@ resolved_thread_count(const QString &v_thread_count, bool v_safe_retry)
 	const QString thread_count = v_thread_count.trimmed();
 	if (!is_valid_thread_count(thread_count))
 	{
+		if (!thread_count.isEmpty())
+		{
+			LOG_WARNING(QStringLiteral("Invalid thread count (expected "
+									   "load:proc:save), fallback to %1")
+							.arg(safe_default_thread_count()));
+		}
 		return safe_default_thread_count();
 	}
 	return thread_count;
@@ -456,7 +468,127 @@ append_gpu_device(QStringList &v_args, GPUDevice v_gpu_device)
 	}
 }
 
+// 引擎 -n 降噪等级的有效范围 [-1, 3]（realcugan / waifu2x 一致）。模型表用
+// -1 表示「该引擎不支持 -n」，对需要 -n 的引擎族属配置错误：回退 0（无降噪）
+// 并告警，避免把 -1 当「保守降噪」误传给引擎。
+constexpr int K_MIN_NOISE_LEVEL = -1;
+constexpr int K_MAX_NOISE_LEVEL = 3;
+
+int
+resolved_noise_level(const ModelDescriptor &v_descriptor)
+{
+	int noise = v_descriptor.m_default_noise_level;
+	if (noise < K_MIN_NOISE_LEVEL || noise > K_MAX_NOISE_LEVEL)
+	{
+		LOG_WARNING(QStringLiteral("Model noise level %1 out of range [-1, 3], "
+								   "fallback to 0")
+						.arg(noise));
+		noise = 0;
+	}
+	return noise;
+}
+
+// Real-CUGAN 权重文件名里的降噪段：
+// -1 → conservative，0 → no-denoise，1..3 → denoise{n}x。
+QString
+cugan_noise_segment(int v_noise_level)
+{
+	if (v_noise_level < 0)
+	{
+		return QStringLiteral("conservative");
+	}
+	if (v_noise_level == 0)
+	{
+		return QStringLiteral("no-denoise");
+	}
+	return QStringLiteral("denoise%1x").arg(v_noise_level);
+}
+
+// 新引擎族的输出格式：只接受 jpg / png / webp（jpeg 归一到 jpg）。
+// 空 / auto 返回空串表示不传 -f（由输出路径扩展名自动决定）；未知格式同样
+// 回退 auto 并告警，避免把 bmp 等引擎不支持的格式透传导致运行期失败。
+QString
+resolved_engine_output_format(const QString &v_output_format)
+{
+	QString format = v_output_format.trimmed().toLower();
+	if (format.isEmpty() || format == QStringLiteral("auto"))
+	{
+		return QString();
+	}
+	if (format == QStringLiteral("jpeg"))
+	{
+		format = QStringLiteral("jpg");
+	}
+	if (format != QStringLiteral("jpg") && format != QStringLiteral("png")
+		&& format != QStringLiteral("webp"))
+	{
+		LOG_WARNING(QStringLiteral("Unsupported engine output format: %1 "
+								   "(expected jpg/png/webp), fallback to auto")
+						.arg(v_output_format));
+		return QString();
+	}
+	return format;
+}
+
 } // namespace
+
+QString
+engine_executable(const QString &v_bin_dir, ModelType v_model)
+{
+	return engine_info(v_bin_dir, model_descriptor(v_model).m_engine)
+		.m_executable;
+}
+
+int
+model_effective_scale(ModelType v_model, int v_scale)
+{
+	const ModelDescriptor &descriptor = model_descriptor(v_model);
+	const int requested
+		= v_scale > 0 ? v_scale : descriptor.m_default_scale;
+	return model_clamp_scale(v_model, requested);
+}
+
+QString
+model_weight_stem(ModelType v_model, int v_scale)
+{
+	const ModelDescriptor &descriptor = model_descriptor(v_model);
+	const int scale = model_effective_scale(v_model, v_scale);
+
+	switch (descriptor.m_engine)
+	{
+		case EngineFamily::REAL_ESRGAN:
+			// 多倍数模型（realesr-animevideov3）引擎按 "<模型>-x<倍数>" 取权重，
+			// 单倍数模型（x4plus 系列）只有无后缀权重文件。
+			if (descriptor.m_supported_scales.size() > 1)
+			{
+				return descriptor.m_engine_model
+					   + QStringLiteral("-x%1").arg(scale);
+			}
+			return descriptor.m_engine_model;
+		case EngineFamily::REAL_CUGAN:
+			return QStringLiteral("up%1x-%2")
+				.arg(scale)
+				.arg(cugan_noise_segment(
+					resolved_noise_level(descriptor)));
+		case EngineFamily::WAIFU2X:
+		{
+			const int noise = resolved_noise_level(descriptor);
+			if (scale <= 1)
+			{
+				return QStringLiteral("noise%1_model").arg(noise);
+			}
+			return QStringLiteral("noise%1_scale%2.0x_model")
+				.arg(noise)
+				.arg(scale);
+		}
+		case EngineFamily::REAL_SR:
+			return QStringLiteral("x%1").arg(scale);
+		case EngineFamily::RIFE:
+			// RIFE 插帧模型固定为 flownet（位于 rife-v4.x 目录下）
+			return QStringLiteral("flownet");
+	}
+	return descriptor.m_engine_model;
+}
 
 QStringList
 upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
@@ -466,56 +598,93 @@ upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
 				  const QString &v_thread_count, const QString &v_models_dir,
 				  bool v_safe_retry)
 {
-	// Real-ESRGAN 完全沿用旧实现，保证既有图片 / 视频链路行为不变
-	if (v_engine == EngineFamily::REAL_ESRGAN)
+	// Real-ESRGAN 完全沿用旧实现，保证既有图片 / 视频链路行为逐字符不变。
+	// 引擎族与模型归属不一致时以模型归属为准（参数必须匹配实际要加载的模型，
+	// 否则 -n / -c 等引擎专属参数会落到错误引擎上），再决定是否走旧实现。
+	const ModelDescriptor &descriptor = model_descriptor(v_model);
+	EngineFamily engine = v_engine;
+	if (descriptor.m_engine != v_engine)
+	{
+		LOG_WARNING(QStringLiteral("Model %1 belongs to engine %2, ignoring "
+								   "requested engine %3")
+						.arg(static_cast<int>(v_model))
+						.arg(static_cast<int>(descriptor.m_engine))
+						.arg(static_cast<int>(v_engine)));
+		engine = descriptor.m_engine;
+	}
+	if (engine == EngineFamily::REAL_ESRGAN)
 	{
 		return upscale_arguments(
 			v_input_path, v_output_path, model_file_name(v_model), v_scale,
 			v_output_format, v_gpu_device, v_tta, v_tile_size, v_thread_count,
 			v_models_dir, v_safe_retry);
 	}
+	if (engine == EngineFamily::RIFE)
+	{
+		// RIFE 是插帧引擎，没有超分参数；调用方应使用 interpolate_arguments()
+		LOG_WARNING(QStringLiteral("upscale_arguments() called with RIFE "
+								   "interpolation engine, empty arguments"));
+		return QStringList();
+	}
 
-	const ModelDescriptor &descriptor = model_descriptor(v_model);
 	QStringList args;
 	args << QStringLiteral("-i") << normalize_path(v_input_path);
 	args << QStringLiteral("-o") << normalize_path(v_output_path);
 
-	// 各引擎 -n 语义不同：realcugan / waifu2x 为降噪等级，realsr 无 -n
-	if (v_engine == EngineFamily::REAL_CUGAN
-		|| v_engine == EngineFamily::WAIFU2X)
+	// 各引擎 -n 语义不同：realcugan / waifu2x 为降噪等级，realsr / esrgan 无 -n
+	if (engine == EngineFamily::REAL_CUGAN || engine == EngineFamily::WAIFU2X)
 	{
 		args << QStringLiteral("-n")
-			 << QString::number(descriptor.m_default_noise_level);
+			 << QString::number(resolved_noise_level(descriptor));
 	}
 
-	if (v_engine == EngineFamily::REAL_SR)
+	// 倍数：按模型表收敛（非法 / 不受支持的值回退到最近受支持倍数并告警）；
+	// realsr 只有 4 倍模型，固定 -s 4。
+	const int scale = model_effective_scale(v_model, v_scale);
+	if (v_scale > 0 && scale != v_scale)
 	{
-		// realsr 只支持 4 倍
+		LOG_WARNING(QStringLiteral("Model %1 does not support scale %2, "
+								   "clamped to %3")
+						.arg(static_cast<int>(v_model))
+						.arg(v_scale)
+						.arg(scale));
+	}
+	if (engine == EngineFamily::REAL_SR)
+	{
 		args << QStringLiteral("-s") << QStringLiteral("4");
 	}
-	else if (v_scale > 0)
+	else
 	{
-		args << QStringLiteral("-s") << QString::number(v_scale);
+		args << QStringLiteral("-s") << QString::number(scale);
 	}
 
 	// realcugan 的 sync-gap 模式：3 为默认且最稳（与引擎默认一致，显式锁定）
-	if (v_engine == EngineFamily::REAL_CUGAN)
+	if (engine == EngineFamily::REAL_CUGAN)
 	{
 		args << QStringLiteral("-c") << QStringLiteral("3");
 	}
 
-	if (!v_output_format.isEmpty()
-		&& v_output_format.compare(QStringLiteral("auto"), Qt::CaseInsensitive)
-			   != 0)
+	const QString format = resolved_engine_output_format(v_output_format);
+	if (!format.isEmpty())
 	{
-		args << QStringLiteral("-f") << v_output_format.toLower();
+		args << QStringLiteral("-f") << format;
 	}
 
 	append_gpu_device(args, v_gpu_device);
 
+	// TTA 只对声明支持的模型下发（模型表 m_supports_tta）；不支持时告警并忽略，
+	// 避免引擎收到未知参数后直接退出。
 	if (v_tta)
 	{
-		args << QStringLiteral("-x");
+		if (descriptor.m_supports_tta)
+		{
+			args << QStringLiteral("-x");
+		}
+		else
+		{
+			LOG_WARNING(QStringLiteral("Model %1 does not support TTA, ignore -x")
+							.arg(static_cast<int>(v_model)));
+		}
 	}
 
 	args << QStringLiteral("-t")
@@ -539,8 +708,19 @@ interpolate_arguments(const QString &v_input_path, const QString &v_output_path,
 	QStringList args;
 	args << QStringLiteral("-i") << normalize_path(v_input_path);
 	args << QStringLiteral("-o") << normalize_path(v_output_path);
-	// rife 的 -n 是目标输出帧数（不是倍数）：输入 N 帧、2 倍 → 传 2N
-	args << QStringLiteral("-n") << QString::number(v_target_frame_count);
+	// rife 的 -n 是目标输出帧数（绝对帧数 = 输入帧数 × 帧率倍数），不是倍数；
+	// <=1 的非法值不传 -n，回退引擎默认（输入帧数 ×2）并告警。
+	if (v_target_frame_count > 1)
+	{
+		args << QStringLiteral("-n") << QString::number(v_target_frame_count);
+	}
+	else
+	{
+		LOG_WARNING(QStringLiteral("Invalid target frame count %1 for "
+								   "interpolation, omit -n (engine default "
+								   "is input frames x2)")
+						.arg(v_target_frame_count));
+	}
 	args << QStringLiteral("-f") << QStringLiteral("png");
 	append_gpu_device(args, v_gpu_device);
 	if (v_tta)

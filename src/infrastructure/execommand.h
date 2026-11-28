@@ -80,12 +80,37 @@ all_engine_infos(const QString &v_bin_dir);
 QString
 models_directory(const QString &v_bin_dir, ModelType v_model);
 
+// 模型归属引擎族的可执行文件绝对路径
+// （bin/<引擎族>/<engine>-ncnn-vulkan.exe，文件是否真实存在由调用方探测）。
+QString
+engine_executable(const QString &v_bin_dir, ModelType v_model);
+
+// 模型实际生效的放大倍数：v_scale <= 0 时取模型默认倍数，不受支持时收敛到
+// 最近的受支持倍数（model_clamp_scale）。注意 Real-ESRGAN 引擎自身支持
+// 2/3/4 任意倍数，旧图片 / 视频链路不应调用本函数过滤（保持改造前行为）。
+int
+model_effective_scale(ModelType v_model, int v_scale);
+
+// 模型权重文件主名（不含 .param / .bin 扩展名），按各引擎族的命名规则由
+// 「模型描述 + 放大倍数」推导，供 EngineCatalog 探测模型是否完整安装：
+//   - Real-ESRGAN：多倍数模型（realesr-animevideov3）带 -x{倍数} 后缀，
+//     单倍数模型（realesrgan-x4plus / x4plus-anime）无后缀；
+//   - Real-CUGAN：up{倍数}x-{降噪段}（-1 conservative / 0 no-denoise /
+//     1..3 denoise{n}x）；
+//   - waifu2x：1 倍 → noise{n}_model，>1 倍 → noise{n}_scale{倍数}.0x_model；
+//   - RealSR：x{倍数}；
+//   - RIFE：flownet（插帧模型，位于 rife-v4.x 目录下）。
+QString
+model_weight_stem(ModelType v_model, int v_scale);
+
 // 通用超分参数（按引擎族分派）。
 //   - REAL_ESRGAN：与旧 overload 完全一致（-i/-o/-n/-s/-f/-g/-x/-t/-j/-m）；
 //   - REAL_CUGAN：-n <降噪> -s <倍数> -c 3（syncgap） -t/-j/-m；
 //   - WAIFU2X：-n <降噪> -s <倍数> -t/-j/-m；
 //   - REAL_SR：-s 4 -t/-j/-m（无 -n）。
-// v_models_dir 为空表示不传 -m。
+// 新引擎族按模型表收敛倍数 / 校验降噪等级与输出格式（非法值回退并告警）；
+// 引擎族与模型归属不一致时以模型归属为准（LOG_WARNING）。
+// v_models_dir 为空表示不传 -m；RIFE（插帧引擎）返回空表。
 QStringList
 upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
 				  const QString &v_output_path, ModelType v_model, int v_scale,
@@ -96,7 +121,8 @@ upscale_arguments(EngineFamily v_engine, const QString &v_input_path,
 
 // RIFE 插帧参数：-i/-o/-n <目标帧数>/-m <模型目录>/-g/-j/-x/-f png。
 // v_target_frame_count 为**目标输出帧数**（= 输入帧数 × 帧率倍数；实测 rife 的
-// -n 是绝对目标帧数而不是倍数）；输出固定为 PNG 序列。
+// -n 是绝对目标帧数而不是倍数）；<=1 的非法值不传 -n，回退引擎默认（N×2）。
+// 输出固定为 PNG 序列；RIFE 没有图块参数（不传 -t）。
 QStringList
 interpolate_arguments(const QString &v_input_path, const QString &v_output_path,
 					  int v_target_frame_count, GPUDevice v_gpu_device, bool v_tta,
