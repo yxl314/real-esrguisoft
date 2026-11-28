@@ -42,6 +42,8 @@ class LanguageManagerTest : public QObject
 	void
 	domain_display_names_use_source_chinese();
 	void
+	multi_engine_and_interpolation_names();
+	void
 	set_language_persists_and_falls_back();
 	void
 	set_language_reentrancy_guard();
@@ -214,6 +216,90 @@ LanguageManagerTest::domain_display_names_use_source_chinese()
 			 ImageType::ANIME_IMAGE);
 	QCOMPARE(string_to_video_quality(QStringLiteral("均衡")),
 			 VideoQuality::BALANCED);
+}
+
+void
+LanguageManagerTest::multi_engine_and_interpolation_names()
+{
+	// 多引擎 / 插帧（video2x 风格能力）：本测试进程没有安装 translator，
+	// 因此 tr/translate 返回中文源串；这里锁定 UI 依赖的展示文案与数据来源。
+	QCOMPARE(engine_family_to_string(EngineFamily::REAL_ESRGAN),
+			 QStringLiteral("Real-ESRGAN"));
+	QCOMPARE(engine_family_to_string(EngineFamily::REAL_CUGAN),
+			 QStringLiteral("Real-CUGAN"));
+	QCOMPARE(engine_family_to_string(EngineFamily::WAIFU2X),
+			 QStringLiteral("waifu2x"));
+	QCOMPARE(engine_family_to_string(EngineFamily::REAL_SR),
+			 QStringLiteral("RealSR"));
+	QCOMPARE(engine_family_to_string(EngineFamily::RIFE),
+			 QStringLiteral("RIFE 插帧"));
+	QCOMPARE(engine_family_name(EngineFamily::REAL_CUGAN),
+			 QStringLiteral("realcugan"));
+	// 可执行文件名按平台区分：Windows 带 .exe，Linux（构建 / CI 验证）无后缀，
+	// 这里只断言公共前缀，避免同一份测试在两个平台行为不一致。
+	QVERIFY(engine_executable_name(EngineFamily::REAL_SR)
+				.startsWith(QStringLiteral("realsr-ncnn-vulkan")));
+
+	// UI 模型下拉按引擎族分组：分组来源（all_engine_families）不含 RIFE，
+	// 模型表顺序即 UI 展示顺序。
+	QCOMPARE(all_engine_families().size(), 4);
+	QVERIFY(!all_engine_families().contains(EngineFamily::RIFE));
+	QCOMPARE(all_model_types().size(), 7);
+
+	// 新增模型：UI 显示名取 ModelDescriptor::m_engine_model（技术标识，与
+	// 引擎 -n 参数一致），不使用 model_type_to_string 对旧枚举的回退值。
+	const QList<ModelType> new_models
+		= { ModelType::REALCUGAN_SE, ModelType::REALCUGAN_PRO,
+			ModelType::WAIFU2X_CUNET, ModelType::REALSR_X4 };
+	for (const ModelType model : new_models)
+	{
+		const ModelDescriptor &descriptor = model_descriptor(model);
+		QCOMPARE(descriptor.m_type, model);
+		QVERIFY(!descriptor.m_engine_model.isEmpty());
+		QVERIFY(!descriptor.m_model_directory.isEmpty());
+		QVERIFY(!descriptor.m_supported_scales.isEmpty());
+		QCOMPARE(model_file_name(model), descriptor.m_engine_model);
+	}
+	QCOMPARE(model_descriptor(ModelType::REALCUGAN_SE).m_engine,
+			 EngineFamily::REAL_CUGAN);
+	QCOMPARE(model_descriptor(ModelType::WAIFU2X_CUNET).m_engine_model,
+			 QStringLiteral("models-cunet"));
+	QCOMPARE(model_descriptor(ModelType::REALSR_X4).m_supported_scales,
+			 QList<int>{ 4 });
+
+	// 既有三个 Real-ESRGAN 模型的 -n / 默认倍数保持改造前行为
+	QCOMPARE(model_file_name(ModelType::REAL_ESRGAN_X4PLUS),
+			 QStringLiteral("realesrgan-x4plus"));
+	QCOMPARE(model_file_name(ModelType::REAL_ESR_ANIMEVIDEOV3),
+			 QStringLiteral("realesr-animevideov3"));
+	QCOMPARE(model_default_scale(ModelType::REAL_ESR_ANIMEVIDEOV3), 2);
+
+	// 缩放下拉的数据来源：模型支持倍数过滤 + 不支持时收敛（clamp）
+	QVERIFY(model_supports_scale(ModelType::REALCUGAN_SE, 3));
+	QVERIFY(!model_supports_scale(ModelType::REALCUGAN_PRO, 4));
+	QCOMPARE(model_clamp_scale(ModelType::REALCUGAN_PRO, 4), 3);
+	QCOMPARE(model_clamp_scale(ModelType::WAIFU2X_CUNET, 4), 2);
+	QCOMPARE(model_clamp_scale(ModelType::REALSR_X4, 2), 4);
+
+	// 插帧：源语言文案 / 帧率倍数 / 字符串解析（旧配置兼容）/ 模型目录
+	QCOMPARE(interpolation_mode_to_string(InterpolationMode::OFF),
+			 QStringLiteral("关闭"));
+	QCOMPARE(interpolation_mode_to_string(InterpolationMode::X2),
+			 QStringLiteral("帧率 ×2"));
+	QCOMPARE(interpolation_mode_to_string(InterpolationMode::X4),
+			 QStringLiteral("帧率 ×4"));
+	QCOMPARE(interpolation_multiplier(InterpolationMode::OFF), 1);
+	QCOMPARE(interpolation_multiplier(InterpolationMode::X2), 2);
+	QCOMPARE(interpolation_multiplier(InterpolationMode::X4), 4);
+	QCOMPARE(string_to_interpolation_mode(QStringLiteral("x4")),
+			 InterpolationMode::X4);
+	QCOMPARE(string_to_interpolation_mode(QStringLiteral("未 知")),
+			 InterpolationMode::OFF);
+	QCOMPARE(interpolation_model_directory(), QStringLiteral("rife-v4.6"));
+
+	// MediaSettings 默认插帧为关闭（图片模式汇总后也必须是关闭）
+	MediaSettings settings;
+	QCOMPARE(settings.m_interpolation.m_mode, InterpolationMode::OFF);
 }
 
 void
