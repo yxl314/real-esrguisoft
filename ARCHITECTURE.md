@@ -125,11 +125,15 @@
       ├─ 图片：ImageProcessService
       │    ├─ 单文件：OutputPathResolver → ExeRunner(所选引擎，直接写目标文件)
       │    └─ 批量：  引擎目录模式一次处理 + BatchProgressWatcher 轮询输出目录
-      └─ 视频：VideoProcessService（独立工作线程）
-           ├─ MediaProbe 探测 → FrameDecoder 拆帧为 PNG 序列
-           ├─ ExeRunner(所选引擎目录模式) 批量超分
-           ├─ FrameInterpolator(RIFE，可选) 插帧并重命名 frame%08d.png
-           └─ VideoEncoder 编码合成（帧率 ×倍数，原音频优先 stream copy）
+      └─ 视频：VideoProcessService（独立工作线程，两种互斥处理方式）
+           ├─ 处理方式 = 超分（VideoProcessingMode::UPSCALE）
+           │    ├─ MediaProbe 探测 → FrameDecoder 拆帧为 PNG 序列
+           │    ├─ ExeRunner(所选引擎目录模式) 批量超分（50 帧/批）
+           │    └─ VideoEncoder 编码合成（原音频优先 stream copy）
+           └─ 处理方式 = 插帧（VideoProcessingMode::INTERPOLATE，跳过超分、分辨率不变）
+                ├─ MediaProbe 探测 → FrameDecoder 拆帧为 PNG 序列
+                ├─ FrameInterpolator(RIFE，50 帧/批 + 1 帧重叠) 插帧并重命名 frame%08d.png
+                └─ VideoEncoder 编码合成（帧率 ×倍数，时长不变，原音频优先 stream copy）
   → status_changed(ProcessStatus)     (单一快照)
   → AppController::onStatusChanged → IMainView::applyStatus
   → ProgressPanel::applyStatus        (View 渲染)
@@ -152,6 +156,20 @@
 - 插帧帧率语义：输出帧数 = 输入帧数 × 倍数，输出帧率 = 原帧率 × 倍数（有理数
   num/den 约分），时长不变；RIFE 的 `-n` 是**目标输出帧数**（2022 版实测语义），
   详见 `docs/design/interpolation.md`。
+
+- 超分 / 插帧互斥：`video_processing_mode(MediaSettings)` 是唯一判定点——插帧模式
+  （插帧不为「关闭」）跳过全部超分阶段，不校验/不加载超分引擎与模型，输出保持原分辨率；
+  UI 通过「处理方式」选择器联动（插帧模式隐藏模型/倍数）。
+- 跨进程引擎互斥闸门：`ExeRunner` 在进程内 gate（500ms 冷却 + 排队）之外再加一层跨进程锁
+  （Windows `Local\real-esrguisoft-engine-gate-v1` 命名互斥 / POSIX `flock`），非阻塞获取 +
+  250ms 重试；防止多个程序实例/测试进程并发拉 Vulkan 引擎触发驱动 TDR。详见
+  `docs/design/engine-serialization.md`。
+- 崩溃诊断：`main()` 早期调用 `CrashDiagnostics::install_crash_handlers()`；启动后检测
+  GamePP/GPPPlatform 注入并给出**强制退出 GamePP** 提示；未处理异常写
+  `logs/crash-*.log`（异常码/崩溃模块/已加载模块清单/注入者进程快照/最近日志尾部）。
+  详见 `docs/design/crash-diagnostics.md`。
+- 显卡驱动看门狗（Windows）：独立 SYSTEM 计划任务，监测 `nvidia-smi` 探活与
+  `nvlddmkm 153` 前兆，异常时降载并恢复显示设备。详见 `docs/design/gpu-watchdog.md`。
 - 引擎「退出码不可信」：realesrgan 处理失败时仍返回 0，只打印
   `decode/encode image ... failed`。模型层统一按「进程正常 + 无失败标记 +
   产物存在且非空」判定成功（`ExeOutputParser` 负责提取失败标记）。
