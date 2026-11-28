@@ -243,3 +243,21 @@ set RESR_UI_DUMP_SETTINGS=...\dump-combo2.txt
    悬停 tooltip「处理中不可切换」；
 7. 输出预览有视频时播放 → 输入预览暂停且静音（无双音轨）。
 
+
+## 6. lead 验收记录（2026-11-28 晚）
+
+Windows 实机截图 + 钩子/dump 验收（发布前最终态）：
+
+| 项目 | 命令/方式 | 结果 |
+|---|---|---|
+| 跨入口保持输入（视频→超分） | `RESR_UI_NAV=interpolate RESR_UI_INPUT=<mp4> RESR_UI_SWITCH_TO=upscale` | dump `nav=upscale kind=video input_count=1 input_kind=video`；截图无模态框、输入保留、超分页自动视频模式 |
+| 跨入口保持输入（图片→插帧） | `RESR_UI_NAV=upscale RESR_UI_INPUT=<png> RESR_UI_SWITCH_TO=interpolate` | dump `nav=interpolate input_count=1 input_kind=image`；截图见内联提示「插帧处理只支持视频，请重新选择视频」+ 开始按钮禁用、无弹窗 |
+| 插帧页右栏 | `RESR_UI_NAV=interpolate` | 首卡=视频设置；基本设置空卡消失；展开高级参数仅 输出格式/GPU/线程数（图块/TTA 隐藏） |
+| 开始按钮可见化 | 空闲 / `RESR_UI_DEMO_STATE=running` | 空闲「▶ 开始处理」、运行中「⏸ 暂停处理」+ 停止按钮；忙碌时侧栏两个处理入口置灰 |
+| RIFE 不可用 | 临时改名 `bin/rife`（已恢复） | 插帧三行与输出语义提示隐藏；显示一句结论 + 短原因 + 「前往设置页」按钮，无红色绝对路径墙 |
+| 提示瘦身 | 中英文截图 | 插帧卡提示 2 行（+旧模型短第三行）、右上冗余提示删除、页头副标题中性化、输入按钮「选择视频」、输出空态「可选；默认保存在输入文件旁」 |
+| 输入信息 | 视频/图片预载 | 视频显示容器/体积/分辨率/帧率/时长（如 `MP4 · 13.0 KB · 160 × 90 · 12 fps · 00:02`）；图片显示 PNG/体积/分辨率 |
+| 回归 | ctest | 8/8 全绿；构建 0 warning；i18n `unfinished=0` |
+
+新增调试钩子（仅视觉回归用，正常启动无影响）：`RESR_UI_INPUT`、`RESR_UI_SWITCH_TO`、
+`RESR_UI_EXPAND_ADVANCED`；dump 新增 `input_count` / `input_kind`。

@@ -1109,6 +1109,13 @@ MainWindow::apply_debug_hooks()
 			});
 	}
 
+	// RESR_UI_EXPAND_ADVANCED=1：截图前展开「高级参数」卡（视觉回归核对按入口
+	// 隐藏的图块大小 / TTA 行；仅调试钩子，不影响正常启动）。
+	if (qEnvironmentVariableIsSet("RESR_UI_EXPAND_ADVANCED"))
+	{
+		QTimer::singleShot(0, this, [this]() { m_advanced->set_expanded(true); });
+	}
+
 	// 视觉回归钩子：RESR_UI_SHOT 指定路径时，离屏渲染当前界面后退出（见下方说明）。
 	// 渲染放到事件循环的第一拍：控制器在 MainWindow 构造之后才 initialize()，
 	// 立即渲染会拍不到「设置页引擎路径」等由控制器下发的初始状态。
