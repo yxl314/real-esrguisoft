@@ -28,6 +28,7 @@
 #include "execommand.h"
 #include "mediasettings.h"
 
+#include <QList>
 #include <QString>
 
 #include <functional>
@@ -80,6 +81,48 @@ class FrameInterpolator
 	static bool
 	scaled_frame_rate(int v_frame_rate_num, int v_frame_rate_den,
 					  int v_multiplier, int *v_out_num, int *v_out_den);
+
+	// ------------------------------------------------------------------
+	// 分批执行（A-8 视频帧分批加固扩展到插帧）
+	//
+	// 历史 A-8 只覆盖超分阶段：单个引擎进程连续处理整段视频帧（数百帧）
+	// 会让 GPU 长时间 dispatch，触发 nvlddmkm 153 / TDR。插帧同样按
+	// k_default_batch_frames（50）「新帧」/批切分，相邻批重叠 1 帧作为
+	// RIFE 的相邻帧对输入，每批一个独立引擎进程（批间由 ExeRunner 全局
+	// 串行 gate 保证 >=500ms 冷却）。
+	//
+	// 拼接规则（与 rife-ncnn-vulkan 实测输出布局绑定）：
+	//   - 每批 -n = 该批输入帧数 × 倍数，输出布局为
+	//     [F0, 插值×（倍数-1）, F1, ..., 末输入帧, 末输入帧重复×（倍数-1）]；
+	//   - 非首批：丢弃本批第一个输出帧（= 上一批末输入帧，与上一批末帧重复）；
+	//   - 非末批：丢弃本批末尾（倍数-1）个「末帧重复」输出帧；
+	//   - 末批：保留全部输出（末帧重复是当前单批行为的一部分）。
+	//   - 拼接后总帧数 = 输入帧数 × 倍数；单批（<= 批大小+1 帧）行为与未
+	//     分批时逐帧一致。
+	// ------------------------------------------------------------------
+	static constexpr int k_default_batch_frames = 50;
+
+	// 单批执行计划（纯数据：供分批规划 / 拼接单元测试与执行器共用）。
+	struct BatchPlan
+	{
+		int m_start_frame = 0;	   // 本批第一个输入帧在原始序列中的下标（0 基）
+		int m_input_frames = 0;	   // 本批送引擎的输入帧数（含重叠帧）
+		int m_target_frames = 0;   // 本批引擎 -n = m_input_frames × 倍数
+		int m_keep_first = 0;	   // 拼接时本批输出中第一个保留帧的下标（0 基）
+		int m_keep_frames = 0;	   // 拼接时本批保留的输出帧数
+		bool m_last_batch = false; // 末批：保留末尾重复帧，不丢弃
+	};
+
+	// 分批规划：把 v_input_frames 帧按 v_batch_frames 个「新帧」切批，相邻批
+	// 重叠 1 帧。末批输入到结尾；输入帧数 <= 0 时返回空列表。
+	static QList<BatchPlan>
+	plan_batches(int v_input_frames, int v_multiplier,
+				 int v_batch_frames = k_default_batch_frames);
+
+	// 分批执行并拼接后的总帧数（= 输入帧数 × 倍数；非法输入返回 0）。
+	static int
+	batched_frame_count(int v_input_frames, int v_multiplier,
+						int v_batch_frames = k_default_batch_frames);
 
   private:
 	std::function<void(int, int)> m_progress_callback;

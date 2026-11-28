@@ -157,6 +157,69 @@ FrameInterpolator::scaled_frame_rate(int v_frame_rate_num, int v_frame_rate_den,
 	return true;
 }
 
+QList<FrameInterpolator::BatchPlan>
+FrameInterpolator::plan_batches(int v_input_frames, int v_multiplier,
+								int v_batch_frames)
+{
+	QList<BatchPlan> plans;
+	if (v_input_frames <= 0)
+	{
+		return plans;
+	}
+	const int multiplier = (v_multiplier > 0) ? v_multiplier : 1;
+	const int batch_frames
+		= (v_batch_frames > 0) ? v_batch_frames : k_default_batch_frames;
+
+	int start = 0;
+	while (start < v_input_frames)
+	{
+		// 非末批再带 1 帧重叠（下一批首帧）：RIFE 用它生成跨批边界的
+		// 插值帧；末批没有下一帧，输入到结尾即可。
+		const bool last_batch = (start + batch_frames >= v_input_frames - 1);
+		BatchPlan plan;
+		plan.m_start_frame = start;
+		plan.m_input_frames
+			= last_batch ? (v_input_frames - start)
+						 : qMin(batch_frames + 1, v_input_frames - start);
+		plan.m_target_frames
+			= target_frame_count(plan.m_input_frames, multiplier);
+		plan.m_last_batch = last_batch;
+		// 非首批：第一个输出是上一批的末输入帧（与上一批末帧重复），丢弃；
+		// 非末批：末尾（倍数-1）帧是「末帧重复」，丢弃；末批保留全部。
+		plan.m_keep_first = (plans.isEmpty()) ? 0 : 1;
+		const int tail_drop = last_batch ? 0 : (multiplier - 1);
+		plan.m_keep_frames
+			= plan.m_target_frames - plan.m_keep_first - tail_drop;
+		if (plan.m_input_frames < 2 || plan.m_keep_frames <= 0)
+		{
+			// 规划不变量被破坏（正常输入不会发生）：返回空计划让调用方报错，
+			// 而不是把半批坏数据送入引擎。
+			plans.clear();
+			return plans;
+		}
+		plans.append(plan);
+		if (last_batch)
+		{
+			break;
+		}
+		start += batch_frames;
+	}
+	return plans;
+}
+
+int
+FrameInterpolator::batched_frame_count(int v_input_frames, int v_multiplier,
+									   int v_batch_frames)
+{
+	int total = 0;
+	for (const BatchPlan &plan :
+		 plan_batches(v_input_frames, v_multiplier, v_batch_frames))
+	{
+		total += plan.m_keep_frames;
+	}
+	return total;
+}
+
 FrameInterpolator::Result
 FrameInterpolator::run(const QString &v_executable, const Options &v_options)
 {
@@ -278,23 +341,60 @@ FrameInterpolator::run(const QString &v_executable, const Options &v_options)
 		}
 	}
 
-	// 目标输出帧数：调用方显式指定优先，否则按 输入帧数 × 倍数 计算。
+	// ------------------------------------------------------------------
+	// 2) 分批规划：50 帧/批 + 1 帧重叠（A-8 加固扩展到插帧）
+	//
+	// 单批（输入 <= 批大小+1 帧）时计划只有一批、保留全部产物，执行参数与
+	// 未分批时逐字节一致；多批时每批一个独立引擎进程，由 ExeRunner 全局
+	// 串行 gate 保证批间冷却。
+	// ------------------------------------------------------------------
+	const int multiplier
+		= (v_options.m_multiplier > 0) ? v_options.m_multiplier : 1;
+	QList<BatchPlan> batches = plan_batches(input_frame_count, multiplier);
+	if (batches.isEmpty())
+	{
+		result.m_error = translate("插帧分批规划失败（输入 %1 帧 / 倍数 %2）")
+							 .arg(input_frame_count)
+							 .arg(multiplier);
+		return result;
+	}
 	const int computed_target
-		= target_frame_count(input_frame_count, v_options.m_multiplier);
-	const int target_frames = (v_options.m_expected_frames > 0)
-								  ? v_options.m_expected_frames
-								  : computed_target;
+		= batched_frame_count(input_frame_count, multiplier);
+	int target_frames = computed_target;
 	if (v_options.m_expected_frames > 0
 		&& v_options.m_expected_frames != computed_target)
 	{
-		// 不静默改写调用方期望：按调用方给出的目标帧数执行，产物仍严格校验。
-		LOG_WARNING(
-			QStringLiteral(
-				"Interpolation expected frames (%1) != input frames (%2) x "
-				"multiplier (%3); using expected frames")
-				.arg(v_options.m_expected_frames)
-				.arg(input_frame_count)
-				.arg(v_options.m_multiplier));
+		if (batches.size() == 1)
+		{
+			// 单批保留改造前语义：不静默改写调用方期望，按调用方给出的目标
+			// 帧数执行，产物仍严格校验。
+			batches[0].m_target_frames = v_options.m_expected_frames;
+			batches[0].m_keep_first = 0;
+			batches[0].m_keep_frames = v_options.m_expected_frames;
+			target_frames = v_options.m_expected_frames;
+			LOG_WARNING(
+				QStringLiteral(
+					"Interpolation expected frames (%1) != input frames (%2) x "
+					"multiplier (%3); using expected frames")
+					.arg(v_options.m_expected_frames)
+					.arg(input_frame_count)
+					.arg(multiplier));
+		}
+		else
+		{
+			// 多批时每批 -n 由 BatchPlan 推导（本批输入帧数×倍数），无法按
+			// 任意期望总帧数改写：按规划总数执行并告警。
+			LOG_WARNING(
+				QStringLiteral(
+					"Interpolation batched mode (%1 batches) ignores expected "
+					"frames %2 != input frames (%3) x multiplier (%4); using "
+					"%5")
+					.arg(batches.size())
+					.arg(v_options.m_expected_frames)
+					.arg(input_frame_count)
+					.arg(multiplier)
+					.arg(target_frames));
+		}
 	}
 	if (target_frames <= 0)
 	{
@@ -311,19 +411,41 @@ FrameInterpolator::run(const QString &v_executable, const Options &v_options)
 		return result;
 	}
 
+	// 分批工作目录放在输出目录内的隐藏子目录：与最终产物同一卷，拼接重命名
+	// 不会跨卷失败；函数返回（成功 / 失败 / 取消）时由 guard 递归清理。
+	const QString batches_root
+		= QDir(output_dir_path)
+			  .filePath(QStringLiteral(".resr-interp-batches"));
+	QDir(batches_root).removeRecursively();
+	struct BatchesRootGuard
+	{
+		QString m_path;
+		~BatchesRootGuard()
+		{
+			QDir(m_path).removeRecursively();
+		}
+	} batches_guard{ batches_root };
+	Q_UNUSED(batches_guard);
+
 	report_progress(m_progress_callback, 0, target_frames);
 	LOG_INFO(QStringLiteral("RIFE interpolation: %1 frame(s), x%2 -> target %3 "
-							"frame(s), model=%4")
+							"frame(s) in %4 batch(es) of <= %5 frame(s), "
+							"model=%6")
 				 .arg(input_frame_count)
-				 .arg(v_options.m_multiplier)
+				 .arg(multiplier)
 				 .arg(target_frames)
+				 .arg(batches.size())
+				 .arg(k_default_batch_frames)
 				 .arg(v_options.m_model_dir));
 
-	// 单次引擎执行：阻塞等待进程结束，期间由 100/250ms 定时器轮询
-	// 取消 / 暂停并估算进度（引擎 stderr 只有 GPU 枚举信息，没有百分比）。
+	// 单批引擎执行：阻塞等待进程结束，期间由 250ms 定时器轮询取消 / 暂停并
+	// 估算进度（引擎 stderr 只有 GPU 枚举信息，没有百分比）。进度按「已拼接
+	// 到输出目录的帧数 + 本批已产出且将要保留的帧数」估算。
 	const auto run_engine_once
-		= [this, &executable_info, &v_options, &input_dir_path,
-		   &output_dir_path, target_frames](bool v_safe_retry) -> EngineAttempt
+		= [this, &executable_info, &v_options, target_frames](
+			  const QString &v_batch_input_dir,
+			  const QString &v_batch_output_dir, const BatchPlan &v_plan,
+			  int v_frames_before, bool v_safe_retry) -> EngineAttempt
 	{
 		EngineAttempt attempt;
 		ExeRunner runner;
@@ -364,41 +486,44 @@ FrameInterpolator::run(const QString &v_executable, const Options &v_options)
 
 		QTimer control_timer;
 		control_timer.setInterval(K_PROGRESS_POLL_INTERVAL_MS);
-		QObject::connect(
-			&control_timer, &QTimer::timeout, &runner,
-			[this, &runner, &attempt, &output_dir_path, target_frames]()
-			{
-				// 取消优先：立即终止引擎进程（ExeRunner::stop 同步等待退出并
-				// 清理进程树 / Job Object），随后由 stopped 信号结束等待。
-				if (m_cancel_checker && m_cancel_checker())
-				{
-					attempt.m_cancelled = true;
-					runner.stop();
-					return;
-				}
-				// 暂停 / 恢复：与超分阶段一致，挂起 / 恢复引擎进程树。
-				if (m_pause_checker && m_pause_checker())
-				{
-					if (runner.state() == ProcessState::RUNNING)
-					{
-						runner.pause();
-					}
-				}
-				else if (runner.state() == ProcessState::PAUSED)
-				{
-					runner.resume();
-				}
-				report_progress(m_progress_callback,
-								count_written_frames(output_dir_path),
-								target_frames);
-			});
+		QObject::connect(&control_timer, &QTimer::timeout, &runner,
+						 [this, &runner, &attempt, &v_batch_output_dir, &v_plan,
+						  v_frames_before, target_frames]()
+						 {
+							 // 取消优先：立即终止引擎进程（ExeRunner::stop 同步等待退出并
+							 // 清理进程树 / Job Object），随后由 stopped 信号结束等待。
+							 if (m_cancel_checker && m_cancel_checker())
+							 {
+								 attempt.m_cancelled = true;
+								 runner.stop();
+								 return;
+							 }
+							 // 暂停 / 恢复：与超分阶段一致，挂起 / 恢复引擎进程树。
+							 if (m_pause_checker && m_pause_checker())
+							 {
+								 if (runner.state() == ProcessState::RUNNING)
+								 {
+									 runner.pause();
+								 }
+							 }
+							 else if (runner.state() == ProcessState::PAUSED)
+							 {
+								 runner.resume();
+							 }
+							 report_progress(m_progress_callback,
+											 v_frames_before
+												 + qMin(count_written_frames(
+															v_batch_output_dir),
+														v_plan.m_keep_frames),
+											 target_frames);
+						 });
 		control_timer.start();
 
 		// 参数统一由 ExeCommand 构造：rife 的 `-n` 是目标输出总帧数（不是
-		// 倍数），契约第三参数即 target_frames。输出保持 `-f png`（引擎按
-		// %08d.png 命名），产物在本类末尾统一重命名为 frame%08d.png。
+		// 倍数），本批 -n = 本批输入帧数 × 倍数。输出保持 `-f png`（引擎按
+		// %08d.png 命名），拼接阶段再统一重命名为 frame%08d.png。
 		const QStringList arguments = ExeCommand::interpolate_arguments(
-			input_dir_path, output_dir_path, target_frames,
+			v_batch_input_dir, v_batch_output_dir, v_plan.m_target_frames,
 			v_options.m_gpu_device, v_options.m_tta, v_options.m_thread_count,
 			v_options.m_model_dir, v_safe_retry);
 
@@ -411,173 +536,259 @@ FrameInterpolator::run(const QString &v_executable, const Options &v_options)
 		}
 		control_timer.stop();
 		report_progress(m_progress_callback,
-						count_written_frames(output_dir_path), target_frames);
+						v_frames_before
+							+ qMin(count_written_frames(v_batch_output_dir),
+								   v_plan.m_keep_frames),
+						target_frames);
 		return attempt;
 	};
 
 	// ------------------------------------------------------------------
-	// 2) 阻塞执行：失败（异常退出 / 帧数不符 / 损坏帧）时用安全参数重试一次
+	// 3) 逐批阻塞执行 + 拼接：每批失败（异常退出 / 帧数不符 / 损坏帧）时用
+	//    安全参数重试一次；拼接按 BatchPlan 的保留区间把产物重命名为
+	//    FrameDecoder / VideoEncoder 兼容的 frame%08d.png。
 	// ------------------------------------------------------------------
 	QElapsedTimer elapsed_timer;
 	elapsed_timer.start();
-	EngineAttempt attempt;
-	bool succeeded = false;
-	QString failure_reason;
-	bool retried = false;
+	int frames_merged = 0;
 
-	for (int attempt_index = 0; attempt_index < K_MAX_INTERPOLATION_ATTEMPTS;
-		 ++attempt_index)
+	for (int batch_index = 0; batch_index < batches.size(); ++batch_index)
 	{
-		if (attempt_index > 0)
-		{
-			retried = true;
-			// 清理上一次的半成品（保留输入帧），进度回到插帧阶段起点。
-			QString cleanup_error;
-			if (!clear_output_png_files(output_dir_path, &cleanup_error))
-			{
-				result.m_error = cleanup_error;
-				return result;
-			}
-			report_progress(m_progress_callback, 0, target_frames);
-		}
-
-		attempt = run_engine_once(attempt_index > 0);
-		const int written = count_written_frames(output_dir_path);
-
-		// 取消：不再重试，错误文案由调用方按「已取消」处理。
-		if (attempt.m_cancelled || (m_cancel_checker && m_cancel_checker()))
+		const BatchPlan &plan = batches.at(batch_index);
+		if (m_cancel_checker && m_cancel_checker())
 		{
 			result.m_error = translate("插帧已取消");
-			result.m_frames_written = written;
+			result.m_frames_written = frames_merged;
 			LOG_INFO(QStringLiteral("RIFE interpolation cancelled"));
 			return result;
 		}
 
-		// 成功判定：进程正常退出 + 无失败标记 + 产物帧数达标 + 无 0 字节坏帧。
-		const int file_count = output_png_files(output_dir_path).size();
-		const bool count_ok
-			= (file_count == target_frames) && (written == target_frames);
-		if (attempt.m_process_ok && attempt.m_failures.isEmpty() && count_ok)
+		const QString batch_input_dir
+			= QDir(batches_root)
+				  .filePath(QStringLiteral("in-%1").arg(batch_index));
+		const QString batch_output_dir
+			= QDir(batches_root)
+				  .filePath(QStringLiteral("out-%1").arg(batch_index));
+		if (!QDir().mkpath(batch_input_dir) || !QDir().mkpath(batch_output_dir))
 		{
-			succeeded = true;
-			break;
+			result.m_error
+				= translate("无法创建插帧分批临时目录：%1").arg(batches_root);
+			result.m_frames_written = frames_merged;
+			return result;
 		}
 
-		// 组装本次失败原因（供重试提示 / 最终用户可见错误使用）。
-		failure_reason.clear();
-		if (!attempt.m_process_ok)
+		// 复制本批输入帧（重叠帧两批各存一份）：引擎只吃批内目录，且目录里
+		// 只能有本批帧，否则 -n 的目标帧数语义会被多余帧打乱。
+		for (int offset = 0; offset < plan.m_input_frames; ++offset)
 		{
-			if (!attempt.m_failures.isEmpty())
+			const QString frame_name
+				= input_frames.at(plan.m_start_frame + offset);
+			const QString source_path
+				= QDir(input_dir_path).filePath(frame_name);
+			if (!QFile::copy(source_path,
+							 QDir(batch_input_dir).filePath(frame_name)))
+			{
+				result.m_error
+					= translate("复制插帧输入帧失败：%1").arg(source_path);
+				result.m_frames_written = frames_merged;
+				return result;
+			}
+		}
+
+		if (batches.size() > 1)
+		{
+			LOG_INFO(QStringLiteral("RIFE batch %1/%2: input frames [%3, %4] "
+									"(%5 frame(s)), -n %6")
+						 .arg(batch_index + 1)
+						 .arg(batches.size())
+						 .arg(plan.m_start_frame)
+						 .arg(plan.m_start_frame + plan.m_input_frames - 1)
+						 .arg(plan.m_input_frames)
+						 .arg(plan.m_target_frames));
+		}
+
+		EngineAttempt attempt;
+		bool batch_retried = false;
+		bool batch_ok = false;
+		QString failure_reason;
+		for (int attempt_index = 0;
+			 attempt_index < K_MAX_INTERPOLATION_ATTEMPTS; ++attempt_index)
+		{
+			if (attempt_index > 0)
+			{
+				batch_retried = true;
+				// 清理本批上一次的半成品（保留批输入帧），进度回本批起点。
+				QString cleanup_error;
+				if (!clear_output_png_files(batch_output_dir, &cleanup_error))
+				{
+					result.m_error = cleanup_error;
+					result.m_frames_written = frames_merged;
+					return result;
+				}
+				report_progress(m_progress_callback, frames_merged,
+								target_frames);
+			}
+
+			attempt = run_engine_once(batch_input_dir, batch_output_dir, plan,
+									  frames_merged, attempt_index > 0);
+			const int written = count_written_frames(batch_output_dir);
+
+			// 取消：不再重试，错误文案由调用方按「已取消」处理。
+			if (attempt.m_cancelled || (m_cancel_checker && m_cancel_checker()))
+			{
+				result.m_error = translate("插帧已取消");
+				result.m_frames_written = frames_merged + written;
+				LOG_INFO(QStringLiteral("RIFE interpolation cancelled"));
+				return result;
+			}
+
+			// 成功判定：进程正常退出 + 无失败标记 + 产物帧数达标 + 无坏帧。
+			const int file_count = output_png_files(batch_output_dir).size();
+			const bool count_ok = (file_count == plan.m_target_frames)
+								  && (written == plan.m_target_frames);
+			if (attempt.m_process_ok && attempt.m_failures.isEmpty()
+				&& count_ok)
+			{
+				batch_ok = true;
+				break;
+			}
+
+			// 组装本次失败原因（与未分批时同一套文案，便于用户理解）。
+			failure_reason.clear();
+			if (!attempt.m_process_ok)
+			{
+				if (!attempt.m_failures.isEmpty())
+				{
+					failure_reason = attempt.m_failures.first();
+				}
+				else
+				{
+					failure_reason = translate("插帧引擎异常退出（退出码 %1）")
+										 .arg(attempt.m_exit_code);
+				}
+			}
+			else if (!attempt.m_failures.isEmpty())
 			{
 				failure_reason = attempt.m_failures.first();
 			}
+			else if (!count_ok)
+			{
+				if (file_count == plan.m_target_frames
+					&& written < plan.m_target_frames)
+				{
+					failure_reason
+						= translate("插帧产物存在 0 字节损坏帧（%1 帧）")
+							  .arg(plan.m_target_frames - written);
+				}
+				else
+				{
+					failure_reason
+						= translate("插帧产物帧数不符（期望 %1 帧，实际 %2 "
+									"帧，退出码 %3）")
+							  .arg(plan.m_target_frames)
+							  .arg(written)
+							  .arg(attempt.m_exit_code);
+				}
+			}
 			else
 			{
-				failure_reason = translate("插帧引擎异常退出（退出码 %1）")
-									 .arg(attempt.m_exit_code);
+				failure_reason = translate("插帧失败（未知原因）");
 			}
-		}
-		else if (!attempt.m_failures.isEmpty())
-		{
-			failure_reason = attempt.m_failures.first();
-		}
-		else if (!count_ok)
-		{
-			if (file_count == target_frames && written < target_frames)
-			{
-				failure_reason = translate("插帧产物存在 0 字节损坏帧（%1 帧）")
-									 .arg(target_frames - written);
-			}
-			else
-			{
-				failure_reason
-					= translate("插帧产物帧数不符（期望 %1 帧，实际 %2 帧，"
-								"退出码 %3）")
-						  .arg(target_frames)
-						  .arg(written)
-						  .arg(attempt.m_exit_code);
-			}
-		}
-		else
-		{
-			failure_reason = translate("插帧失败（未知原因）");
+
+			LOG_WARNING(
+				QStringLiteral("RIFE interpolation attempt %1/%2 failed "
+							   "(batch %3/%4): %5")
+					.arg(attempt_index + 1)
+					.arg(K_MAX_INTERPOLATION_ATTEMPTS)
+					.arg(batch_index + 1)
+					.arg(batches.size())
+					.arg(failure_reason));
 		}
 
-		LOG_WARNING(QStringLiteral("RIFE interpolation attempt %1/%2 failed: "
-								   "%3")
-						.arg(attempt_index + 1)
-						.arg(K_MAX_INTERPOLATION_ATTEMPTS)
-						.arg(failure_reason));
-	}
+		if (!batch_ok)
+		{
+			QString reason = failure_reason;
+			if (batch_retried)
+			{
+				reason = translate("插帧引擎异常，已用安全参数重试仍失败（%1）")
+							 .arg(reason);
+			}
+			if (batches.size() > 1)
+			{
+				reason = translate("第 %1/%2 批：%3")
+							 .arg(batch_index + 1)
+							 .arg(batches.size())
+							 .arg(reason);
+			}
+			result.m_error = reason;
+			result.m_frames_written
+				= frames_merged + count_written_frames(batch_output_dir);
+			return result;
+		}
 
-	if (!succeeded)
-	{
-		if (retried)
+		// 拼接：按 BatchPlan 的保留区间把本批产物按最终顺序重命名到输出目录
+		// （批产物在子目录中，目标名不会与之冲突，无需两阶段重命名）。
+		const QFileInfoList batch_outputs = output_png_files(batch_output_dir);
+		for (int keep_offset = 0; keep_offset < plan.m_keep_frames;
+			 ++keep_offset)
 		{
-			result.m_error
-				= translate("插帧引擎异常，已用安全参数重试仍失败（%1）")
-					  .arg(failure_reason);
+			const int output_index = plan.m_keep_first + keep_offset;
+			if (output_index < 0 || output_index >= batch_outputs.size())
+			{
+				result.m_error
+					= translate("插帧分批产物帧数不足（第 %1 批：至少需要 "
+								"%2 帧，实际 %3 帧）")
+						  .arg(batch_index + 1)
+						  .arg(plan.m_keep_first + plan.m_keep_frames)
+						  .arg(batch_outputs.size());
+				result.m_frames_written = frames_merged;
+				return result;
+			}
+			const QString source_path
+				= batch_outputs.at(output_index).absoluteFilePath();
+			const QString target_path
+				= QDir(output_dir_path)
+					  .filePath(MediaFrameSequence::frame_file_name(
+						  QStringLiteral("frame"), QStringLiteral("png"),
+						  frames_merged + keep_offset + 1));
+			if (!QFile::rename(source_path, target_path))
+			{
+				result.m_error
+					= translate("无法重命名插帧产物：%1").arg(source_path);
+				result.m_frames_written = frames_merged;
+				return result;
+			}
 		}
-		else
-		{
-			result.m_error = failure_reason;
-		}
-		result.m_frames_written = count_written_frames(output_dir_path);
-		return result;
+		frames_merged += plan.m_keep_frames;
+		report_progress(m_progress_callback, frames_merged, target_frames);
+
+		QDir(batch_input_dir).removeRecursively();
+		QDir(batch_output_dir).removeRecursively();
 	}
 
 	// ------------------------------------------------------------------
-	// 3) 产物重命名为 FrameDecoder / VideoEncoder 兼容的 frame%08d.png
+	// 4) 收尾校验：拼接总数 / 产物帧数 / 无 0 字节坏帧
 	// ------------------------------------------------------------------
-	const QFileInfoList output_files = output_png_files(output_dir_path);
-	if (output_files.size() != target_frames)
+	const int written_total = count_written_frames(output_dir_path);
+	if (frames_merged != target_frames
+		|| output_png_files(output_dir_path).size() != target_frames
+		|| written_total != target_frames)
 	{
 		result.m_error = translate("插帧产物帧数不符（期望 %1 帧，实际 %2 帧）")
 							 .arg(target_frames)
-							 .arg(output_files.size());
+							 .arg(written_total);
+		result.m_frames_written = written_total;
 		return result;
-	}
-	// 两阶段重命名：先改到中间名，再改成 frame%08d.png，避免目标名与其余
-	// 源文件名偶然冲突（引擎 pattern 理论上只产生一种命名，这里做防御）。
-	QStringList temporary_paths;
-	temporary_paths.reserve(output_files.size());
-	for (int index = 0; index < output_files.size(); ++index)
-	{
-		const QString temporary_path
-			= QDir(output_dir_path)
-				  .filePath(QStringLiteral(".resr-interp-%1").arg(index));
-		if (!QFile::rename(output_files.at(index).absoluteFilePath(),
-						   temporary_path))
-		{
-			result.m_error
-				= translate("无法重命名插帧产物：%1")
-					  .arg(output_files.at(index).absoluteFilePath());
-			return result;
-		}
-		temporary_paths << temporary_path;
-	}
-	for (int index = 0; index < temporary_paths.size(); ++index)
-	{
-		const QString target_path
-			= QDir(output_dir_path)
-				  .filePath(MediaFrameSequence::frame_file_name(
-					  QStringLiteral("frame"), QStringLiteral("png"),
-					  index + 1));
-		if (!QFile::rename(temporary_paths.at(index), target_path))
-		{
-			result.m_error = translate("无法重命名插帧产物：%1")
-								 .arg(temporary_paths.at(index));
-			return result;
-		}
 	}
 
 	result.m_ok = true;
 	result.m_frames_written = target_frames;
 	report_progress(m_progress_callback, target_frames, target_frames);
 	LOG_INFO(QStringLiteral("RIFE interpolation finished: %1 -> %2 frame(s) "
-							"in %3 ms")
+							"in %3 batch(es) in %4 ms")
 				 .arg(input_frame_count)
 				 .arg(target_frames)
+				 .arg(batches.size())
 				 .arg(elapsed_timer.elapsed()));
 	return result;
 }
