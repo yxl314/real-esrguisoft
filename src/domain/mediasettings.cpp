@@ -672,6 +672,9 @@ interpolation_model_descriptor(InterpolationModel v_model)
 			descriptor.m_directory = QStringLiteral("rife-anime");
 			descriptor.m_required_files = interpolation_model_required_files(
 				InterpolationModel::RIFE_ANIME);
+			// 旧模型不支持 -n：引擎只能默认 ×2 输出（实测报错
+			// "only rife-v4 model support custom numframe and timestep"）。
+			descriptor.m_supports_custom_frame_count = false;
 			descriptor.m_display_name = QCoreApplication::translate(
 				"MediaSettings", "RIFE Anime（动漫）");
 			break;
@@ -680,6 +683,7 @@ interpolation_model_descriptor(InterpolationModel v_model)
 			descriptor.m_directory = QStringLiteral("rife-HD");
 			descriptor.m_required_files = interpolation_model_required_files(
 				InterpolationModel::RIFE_HD);
+			descriptor.m_supports_custom_frame_count = false;
 			descriptor.m_display_name = QCoreApplication::translate(
 				"MediaSettings", "RIFE HD（高清）");
 			break;
@@ -688,6 +692,7 @@ interpolation_model_descriptor(InterpolationModel v_model)
 			descriptor.m_directory = QStringLiteral("rife-UHD");
 			descriptor.m_required_files = interpolation_model_required_files(
 				InterpolationModel::RIFE_UHD);
+			descriptor.m_supports_custom_frame_count = false;
 			descriptor.m_display_name = QCoreApplication::translate(
 				"MediaSettings", "RIFE UHD（超高清）");
 			break;
@@ -737,6 +742,22 @@ QString
 interpolation_model_directory(InterpolationModel v_model)
 {
 	return interpolation_model_descriptor(v_model).m_directory;
+}
+
+bool
+interpolation_model_supports_custom_frame_count(InterpolationModel v_model)
+{
+	// RIFE 引擎的 `-n`（目标输出帧数）只有 rife-v4 系模型支持；旧模型
+	// （rife-anime / rife-HD / rife-UHD）传 -n 会直接报错退出。
+	return interpolation_model_descriptor(v_model)
+		.m_supports_custom_frame_count;
+}
+
+int
+interpolation_model_max_multiplier(InterpolationModel v_model)
+{
+	// 不支持 -n 的旧模型无法按任意倍数输出：引擎默认只做 ×2。
+	return interpolation_model_supports_custom_frame_count(v_model) ? 4 : 2;
 }
 
 double

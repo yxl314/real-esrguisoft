@@ -558,10 +558,16 @@ FrameInterpolator::run(const QString &v_executable, const Options &v_options)
 		control_timer.start();
 
 		// 参数统一由 ExeCommand 构造：rife 的 `-n` 是目标输出总帧数（不是
-		// 倍数），本批 -n = 本批输入帧数 × 倍数。输出保持 `-f png`（引擎按
-		// %08d.png 命名），拼接阶段再统一重命名为 frame%08d.png。
+		// 倍数），本批 -n = 本批输入帧数 × 倍数。旧模型（anime/HD/UHD）不
+		// 支持 -n，传 0 让参数构造省略该选项，按引擎默认 ×2 输出（调用方已
+		// 保证此时倍数为 2，本批产物帧数校验仍按输入×倍数进行）。
+		// 输出保持 `-f png`（引擎按 %08d.png 命名），拼接阶段再统一重命名为
+		// frame%08d.png。
+		const int batch_target_frames = v_options.m_custom_frame_count
+											? v_plan.m_target_frames
+											: 0;
 		const QStringList arguments = ExeCommand::interpolate_arguments(
-			v_batch_input_dir, v_batch_output_dir, v_plan.m_target_frames,
+			v_batch_input_dir, v_batch_output_dir, batch_target_frames,
 			v_options.m_gpu_device, v_options.m_tta, v_options.m_thread_count,
 			v_options.m_model_dir, v_safe_retry);
 

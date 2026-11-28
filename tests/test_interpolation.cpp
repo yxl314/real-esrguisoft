@@ -408,6 +408,8 @@ class InterpolationTest : public QObject
 	interpolation_model_token_round_trip();
 	void
 	interpolation_model_precheck();
+	void
+	interpolation_model_multiplier_capability();
 
 	// ---- 执行器错误路径（不启动引擎） ----
 	void
@@ -813,6 +815,19 @@ InterpolationTest::interpolation_model_table()
 		}
 	}
 
+	// 能力：rife-v4 系支持 -n（×2 / ×4）；旧模型（anime/HD/UHD）引擎只支持
+	// 默认 ×2（实测 -n 报 "only rife-v4 model support custom numframe"）。
+	QVERIFY(interpolation_model_supports_custom_frame_count(
+		InterpolationModel::RIFE_V46));
+	QCOMPARE(interpolation_model_max_multiplier(InterpolationModel::RIFE_V46), 4);
+	for (const InterpolationModel model :
+		 { InterpolationModel::RIFE_ANIME, InterpolationModel::RIFE_HD,
+		   InterpolationModel::RIFE_UHD })
+	{
+		QVERIFY(!interpolation_model_supports_custom_frame_count(model));
+		QCOMPARE(interpolation_model_max_multiplier(model), 2);
+	}
+
 	// 未知 / 越界枚举回退默认模型（v4.6），不崩溃
 	const InterpolationModelDescriptor fallback
 		= interpolation_model_descriptor(static_cast<InterpolationModel>(99));
@@ -942,6 +957,20 @@ InterpolationTest::interpolation_model_precheck()
 	QVERIFY(EngineCatalog::interpolation_available(bin));
 }
 
+void
+InterpolationTest::interpolation_model_multiplier_capability()
+{
+	// 旧模型不支持 -n：倍数上限 2；v4.6 支持 4。越界枚举回退默认模型能力。
+	QCOMPARE(interpolation_model_max_multiplier(InterpolationModel::RIFE_V46), 4);
+	QCOMPARE(interpolation_model_max_multiplier(InterpolationModel::RIFE_ANIME), 2);
+	QCOMPARE(interpolation_model_max_multiplier(InterpolationModel::RIFE_HD), 2);
+	QCOMPARE(interpolation_model_max_multiplier(InterpolationModel::RIFE_UHD), 2);
+	QCOMPARE(interpolation_model_max_multiplier(
+				 static_cast<InterpolationModel>(99)),
+			 4);
+	QVERIFY(interpolation_model_supports_custom_frame_count(
+		static_cast<InterpolationModel>(99)));
+}
 void
 InterpolationTest::missing_executable_fails()
 {

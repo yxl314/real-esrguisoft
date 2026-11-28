@@ -87,8 +87,16 @@ class VideoSettingsGroup : public CardWidget
   private slots:
 	void
 	on_processing_mode_changed();
+	// 插帧模型切换：旧模型（anime / HD / UHD）不支持 -n，只能 ×2；
+	// 重建倍数条目（禁用 ×4，必要时回退 ×2）并刷新提示。
+	void
+	on_interpolation_model_changed();
 
   private:
+	// 当前所选插帧模型是否支持帧率 ×4（RIFE 的 -n 仅 rife-v4 系支持）
+	bool
+	interpolation_x4_supported() const;
+
 	// 重建组合框条目（itemData 承载枚举；QSignalBlocker 包裹）
 	void
 	rebuild_processing_mode_items(VideoProcessingMode v_select);

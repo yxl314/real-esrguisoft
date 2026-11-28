@@ -421,6 +421,24 @@ class VideoJobWorker : public QObject
 										 "VideoJobWorker", "处理失败: %1")
 										 .arg(interpolation_error));
 			}
+			// 旧 RIFE 模型（anime / HD / UHD）不支持 -n（自定义输出帧数），
+			// 引擎只能默认 ×2；在拆帧前拦截 ×4，避免白拆帧后在引擎侧失败。
+			const int max_multiplier
+				= interpolation_model_max_multiplier(video_interpolation_model);
+			if (video_interpolation_factor > max_multiplier)
+			{
+				return finish(
+					false,
+					QCoreApplication::translate(
+						"VideoJobWorker", "处理失败: %1")
+						.arg(QCoreApplication::translate(
+								 "VideoJobWorker",
+								 "插帧模型 %1 仅支持帧率 ×2（该模型不支持自定义"
+								 "输出帧数）；请改用 ×2 或选择 RIFE v4.6")
+								 .arg(interpolation_model_descriptor(
+										  video_interpolation_model)
+										  .m_display_name)));
+			}
 		}
 
 		m_processed_files = 0;
@@ -1268,6 +1286,11 @@ class VideoJobWorker : public QObject
 				= m_request.m_settings.m_advanced.m_thread_count;
 			interpolation_options.m_tta = false;
 			interpolation_options.m_multiplier = interpolation_factor;
+			// 旧模型（anime / HD / UHD）不支持 -n：引擎按默认 ×2 输出，参数
+			// 构造省略 -n（预校验已保证此时倍数必为 2）。
+			interpolation_options.m_custom_frame_count
+				= interpolation_model_supports_custom_frame_count(
+					interpolation_model);
 			interpolation_options.m_expected_frames
 				= FrameInterpolator::target_frame_count(frame_count,
 														interpolation_factor);

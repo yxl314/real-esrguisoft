@@ -301,8 +301,7 @@ verify_video(const QString &v_output_root, const QString &v_temp_dir,
 
 	if (interpolation_only)
 	{
-		std::printf("\n=== 视频：插帧模式（不做超分）%s，帧率 ×%d，模型=%s，转场阈值=%.2f ===\n",
-					qPrintable(interpolation_mode_to_string(v_interpolation)),
+		std::printf("\n=== 视频：插帧模式（不做超分），帧率 ×%d，模型=%s，转场阈值=%.2f ===\n",
 					multiplier,
 					qPrintable(interpolation_model_to_token(v_interp_model)),
 					settings.m_interpolation.m_scene_threshold);

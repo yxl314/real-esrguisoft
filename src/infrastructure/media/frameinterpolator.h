@@ -50,6 +50,9 @@ class FrameInterpolator
 		// 与第 k+1 帧之间是场景切换。全部插帧 / 重命名完成后按
 		// scene_hold_pairs() 用「前一原始帧」覆盖跨场景插值帧（不增删帧）。
 		QList<int> m_scene_cuts;
+		// 所选模型是否支持 `-n` 自定义输出帧数（仅 rife-v4 系支持）。false 时
+		// 不传 -n，按引擎默认 ×2 输出；调用方必须保证 m_multiplier == 2。
+		bool m_custom_frame_count = true;
 	};
 
 	struct Result

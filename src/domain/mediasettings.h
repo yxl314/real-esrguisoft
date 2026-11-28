@@ -324,6 +324,9 @@ struct InterpolationModelDescriptor
 	QString m_directory;		  // "rife-v4.6" / "rife-anime" / ...
 	QStringList m_required_files; // {"flownet.param", "flownet.bin", ...}
 	QString m_display_name;		  // 已翻译展示名（tr）
+	// 是否支持 RIFE 的 `-n` 自定义输出帧数：仅 rife-v4 系模型支持；旧模型
+	// （anime / HD / UHD）只能按引擎默认 ×2 输出，故最大倍数为 ×2。
+	bool m_supports_custom_frame_count = true;
 };
 
 // 全部插帧模型（顺序即 UI 顺序，默认 v4.6 置顶）
@@ -340,6 +343,13 @@ interpolation_model_from_token(const QString &v_str);
 // 插帧模型目录名（相对 bin/rife/，如 rife-v4.6 / rife-anime）
 QString
 interpolation_model_directory(InterpolationModel v_model);
+// 插帧模型是否支持自定义输出帧数（`-n`，仅 rife-v4 系模型支持）。
+// 旧模型（anime / HD / UHD）只能按引擎默认行为输出 ×2，不支持 ×4。
+bool
+interpolation_model_supports_custom_frame_count(InterpolationModel v_model);
+// 插帧模型支持的最大帧率倍数：支持 `-n` → 4；否则 → 2。
+int
+interpolation_model_max_multiplier(InterpolationModel v_model);
 
 // 转场阈值（场景切换检测，仅插帧模式生效）：
 //   - clamp_scene_threshold()：非有限值 / 越界回退 / clamp 到 [0, 1]；

@@ -185,6 +185,9 @@ VideoSettingsGroup::VideoSettingsGroup(QWidget *v_parent)
 	connect(m_interpolation_combo,
 			QOverload<int>::of(&QComboBox::currentIndexChanged), this,
 			&VideoSettingsGroup::refresh_interpolation_hint);
+	connect(m_interpolation_model_combo,
+			QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+			&VideoSettingsGroup::on_interpolation_model_changed);
 
 	update_tooltips();
 	update_label_widths();
@@ -316,6 +319,23 @@ VideoSettingsGroup::on_processing_mode_changed()
 	refresh_processing_mode_visibility();
 	emit processing_mode_changed(processing_mode());
 }
+bool
+VideoSettingsGroup::interpolation_x4_supported() const
+{
+	// 仅 rife-v4 系模型支持 -n 自定义输出帧数；旧模型只能 ×2（预校验兜底）。
+	return interpolation_model_supports_custom_frame_count(interpolation_model());
+}
+
+void
+VideoSettingsGroup::on_interpolation_model_changed()
+{
+	// 模型切换可能改变 ×4 可用性：重建倍数条目（内部 QSignalBlocker），
+	// 必要时把当前 ×4 回退到 ×2，并刷新提示。
+	rebuild_interpolation_items(
+		combo_enum_value(m_interpolation_combo, InterpolationMode::X2));
+	refresh_interpolation_hint();
+	update_tooltips();
+}
 
 void
 VideoSettingsGroup::refresh_processing_mode_visibility()
@@ -374,7 +394,13 @@ VideoSettingsGroup::refresh_interpolation_hint()
 			"转场阈值 > 0 时，场景切换处不生成插值帧（用前一原始帧替代），"
 			"帧数 / 帧率 / 时长不变。")
 			.arg(multiplier));
-	m_interpolation_hint->set_error(false);
+	if (!interpolation_x4_supported())
+	{
+		m_interpolation_hint->setText(
+			m_interpolation_hint->text() + QStringLiteral("\n")
+			+ VideoSettingsGroup::tr(
+				"当前插帧模型不支持自定义输出帧数，仅支持帧率 ×2。"));
+	}	m_interpolation_hint->set_error(false);
 }
 
 void
@@ -453,18 +479,33 @@ VideoSettingsGroup::rebuild_interpolation_items(InterpolationMode v_select)
 {
 	const QSignalBlocker blocker(m_interpolation_combo);
 	m_interpolation_combo->clear();
-	// 插帧设置只提供帧率倍数（×2 / ×4；插帧的「关闭」由处理方式表达）
+	// 插帧设置只提供帧率倍数（×2 / ×4；插帧的「关闭」由处理方式表达）。
+	// 旧 RIFE 模型（anime / HD / UHD）不支持 -n，引擎只能默认 ×2：禁用 ×4
+	// 条目并写 tooltip 原因，避免运行到引擎才失败。
+	const bool x4_supported = interpolation_x4_supported();
 	const InterpolationMode modes[]
 		= { InterpolationMode::X2, InterpolationMode::X4 };
 	for (const InterpolationMode mode : modes)
 	{
 		m_interpolation_combo->addItem(interpolation_mode_to_string(mode),
 									   static_cast<int>(mode));
+		if (mode == InterpolationMode::X4 && !x4_supported)
+		{
+			const int index = m_interpolation_combo->count() - 1;
+			disable_combo_item(m_interpolation_combo, index);
+			m_interpolation_combo->setItemData(
+				index,
+				VideoSettingsGroup::tr(
+					"当前插帧模型不支持自定义输出帧数，仅支持帧率 ×2；"
+					"请改用 ×2 或选择 RIFE v4.6"),
+				Qt::ToolTipRole);
+		}
 	}
-	const bool valid = (v_select == InterpolationMode::X2
-						|| v_select == InterpolationMode::X4);
+	const bool requested_valid
+		= (v_select == InterpolationMode::X2
+		   || (v_select == InterpolationMode::X4 && x4_supported));
 	select_combo_enum(m_interpolation_combo,
-					  valid ? v_select : InterpolationMode::X2);
+					  requested_valid ? v_select : InterpolationMode::X2);
 	if (m_interpolation_combo->currentIndex() < 0)
 	{
 		m_interpolation_combo->setCurrentIndex(0);
@@ -518,6 +559,10 @@ VideoSettingsGroup::rebuild_interpolation_model_items(
 	{
 		m_interpolation_model_combo->setCurrentIndex(0);
 	}
+
+	// 可用性回退可能改变当前所选模型：×4 可用性需重新同步（禁用 / 回退）。
+	rebuild_interpolation_items(
+		combo_enum_value(m_interpolation_combo, InterpolationMode::X2));
 }
 
 QString
