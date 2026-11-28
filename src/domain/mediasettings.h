@@ -84,6 +84,17 @@ enum class InterpolationMode
 	X4	 // 帧率 ×4
 };
 
+// 视频处理方式：超分与插帧**互斥**（一次任务只做其中一种，避免叠加产生不可预测
+// 行为；与 video2x 的功能划分一致）。
+//   - UPSCALE：插帧关闭 → 走超分链路（拆帧 → 超分 → 编码）；
+//   - INTERPOLATE：插帧开启 → **跳过超分**，原分辨率插帧（拆帧 → 插帧 → 编码，
+//     输出帧率 = 原帧率 × 倍数，分辨率不变）。
+enum class VideoProcessingMode
+{
+	UPSCALE,
+	INTERPOLATE
+};
+
 // 插帧设置（仅视频模式使用；图片模式忽略）
 struct InterpolationSettings
 {
@@ -285,10 +296,18 @@ InterpolationMode
 string_to_interpolation_mode(const QString &v_str);
 int
 interpolation_multiplier(InterpolationMode v_mode);
-
 // 插帧引擎（rife）的模型目录名（相对 bin/rife/，默认 rife-v4.6）
 QString
 interpolation_model_directory();
+
+// 视频处理方式：超分与插帧互斥（一次任务只做其中一种）。
+// 判定规则：插帧模式 != OFF ⇒ INTERPOLATE（跳过超分），否则 UPSCALE。
+// 图片模式恒为 UPSCALE（图片不支持插帧）。
+VideoProcessingMode
+video_processing_mode(const MediaSettings &v_settings);
+// 视频处理方式的非翻译 token（"upscale" / "interpolate"），供日志使用。
+QString
+video_processing_mode_token(VideoProcessingMode v_mode);
 
 // 输出格式对应的文件扩展名（"原格式" 返回空串表示沿用输入格式）
 QString

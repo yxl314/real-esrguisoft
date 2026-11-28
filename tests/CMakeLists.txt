@@ -76,6 +76,30 @@ add_test(NAME resr_interpolation_tests COMMAND resr_interpolation_tests)
 set_tests_properties(resr_interpolation_tests PROPERTIES TIMEOUT 180 LABELS unit)
 
 # ---------------------------------------------------------------------------
+# 视频插帧分批（T4）：50 帧/批 + 1 帧重叠的分批规划与拼接逻辑
+#   不使用真实 RIFE 引擎（纪律见 docs/design/agent-verification-rules.md）
+# ---------------------------------------------------------------------------
+add_executable(resr_interpolation_batching_tests
+    test_interpolation_batching.cpp
+)
+target_link_libraries(resr_interpolation_batching_tests PRIVATE resr_core Qt6::Test)
+target_link_libraries(resr_interpolation_batching_tests PRIVATE resr_warnings)
+add_test(NAME resr_interpolation_batching_tests COMMAND resr_interpolation_batching_tests)
+set_tests_properties(resr_interpolation_batching_tests PROPERTIES TIMEOUT 120 LABELS unit)
+
+# ---------------------------------------------------------------------------
+# 跨进程引擎互斥（T3）：ExeRunner 命名互斥/文件锁的获取、排队、释放
+#   不使用真实 AI 引擎（纪律见 docs/design/agent-verification-rules.md）
+# ---------------------------------------------------------------------------
+add_executable(resr_exerunner_gate_tests
+    test_exerunner_gate.cpp
+)
+target_link_libraries(resr_exerunner_gate_tests PRIVATE resr_core Qt6::Test)
+target_link_libraries(resr_exerunner_gate_tests PRIVATE resr_warnings)
+add_test(NAME resr_exerunner_gate_tests COMMAND resr_exerunner_gate_tests)
+set_tests_properties(resr_exerunner_gate_tests PROPERTIES TIMEOUT 120 LABELS unit)
+
+# ---------------------------------------------------------------------------
 # 界面语言基础设施（LanguageManager 纯函数 / QSettings 持久化 / .qm 缺失回退）
 #   不依赖 resources.qrc：测试目标无英文翻译资源，正好覆盖回退中文路径。
 # ---------------------------------------------------------------------------

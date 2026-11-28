@@ -616,6 +616,32 @@ interpolation_model_directory()
 	return QStringLiteral("rife-v4.6");
 }
 
+VideoProcessingMode
+video_processing_mode(const MediaSettings &v_settings)
+{
+	// 超分与插帧互斥：视频插帧开启即进入「插帧模式」，此时不做超分；
+	// 图片模式不支持插帧，恒为超分。
+	if (v_settings.m_kind == MediaKind::VIDEO
+		&& interpolation_multiplier(v_settings.m_interpolation.m_mode) > 1)
+	{
+		return VideoProcessingMode::INTERPOLATE;
+	}
+	return VideoProcessingMode::UPSCALE;
+}
+
+QString
+video_processing_mode_token(VideoProcessingMode v_mode)
+{
+	switch (v_mode)
+	{
+		case VideoProcessingMode::UPSCALE:
+			return QStringLiteral("upscale");
+		case VideoProcessingMode::INTERPOLATE:
+			return QStringLiteral("interpolate");
+	}
+	return QStringLiteral("upscale");
+}
+
 QString
 output_format_extension(OutputFormat v_format)
 {
